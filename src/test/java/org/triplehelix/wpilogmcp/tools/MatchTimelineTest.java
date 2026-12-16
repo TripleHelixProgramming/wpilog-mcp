@@ -23,6 +23,7 @@ import org.triplehelix.wpilogmcp.fixtures.FixtureLogs;
 import org.triplehelix.wpilogmcp.log.LazyParsedLog;
 import org.triplehelix.wpilogmcp.log.LogData;
 import org.triplehelix.wpilogmcp.log.TimestampedValue;
+import org.triplehelix.wpilogmcp.log.WallClock;
 import org.triplehelix.wpilogmcp.log.struct.EnumValue;
 import org.triplehelix.wpilogmcp.log.struct.UnsignedEnumValue;
 import org.triplehelix.wpilogmcp.tools.MatchTimeline.EndReason;
@@ -178,6 +179,11 @@ class MatchTimelineTest {
         assertFalse(tl.fmsAttachedAt(4.0), id);
         assertTrue(tl.autonomousEverTrue(), id);
       }
+      assertEquals(new MatchTimeline.Season(2026, "log_clock:/SystemStats/EpochTime"),
+          fixture("akit_2027").season());
+      assertEquals(2026, WallClock.first(fixtures.get("akit_2027")).map(r ->
+          java.time.Instant.ofEpochMilli(r.epochMicros() / 1000).atZone(java.time.ZoneOffset.UTC)
+              .getYear()).orElseThrow());
       assertEquals("NT:/DriverStation/ControlWord", fixture("wpilib_2027").modeSource().get());
       assertEquals("/DriverStation/RobotMode", fixture("akit_2027").modeSource().get());
     }

@@ -471,6 +471,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- AdvantageKit's 2027 clock (`/SystemStats/EpochTime`) and brownout flag
+  (`/SystemStats/Faults/Brownout`) are read. Before, such a log's season was guessed from its build
+  date or file name, and its brownouts were not reported. On a 2027 log that records no brownout
+  threshold, the basis says the 6.3 V default is the roboRIO 1's and that Systemcore's is set by
+  robot code; before, it said the log did not record which roboRIO it came from.
+  Cached REV synchronizations are computed again, since the clock can place such a log.
+
 - `WPILIB_<date>_<time>[_<event>_<match>].wpilog`, DataLogManager's file names from 2027, give the
   listing and the extension's log tree their time, event and match, as `FRC_` names do. Before,
   such a log was listed by its file name with no match.

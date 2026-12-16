@@ -17,8 +17,8 @@ import java.util.regex.Pattern;
 
 /**
  * The entry that maps a log's FPGA time to wall-clock time: WPILib's {@code systemTime}
- * (DataLogManager) or AdvantageKit's {@code /SystemStats/EpochTimeMicros}, both epoch
- * microseconds. Matched by exact name, not by substring.
+ * (DataLogManager) or AdvantageKit's {@code /SystemStats/EpochTimeMicros} (named
+ * {@code EpochTime} for 2027, a double), all epoch microseconds. Matched by exact name, not by substring.
  *
  * <p>Also the time zone of the clock that named a log's files. The roboRIO names files in its
  * own zone (UTC unless a team changes it), and a desktop running simulation in its local zone,
@@ -363,8 +363,8 @@ public final class WallClock {
     // Capture uses DataLogManager's NT: recording prefix even for replayed systemTime.
     if (name.startsWith("NT:")) name = name.substring(3);
     if (name.equals("systemTime")) return 0;
-    if (name.equals("/SystemStats/EpochTimeMicros")
-        || name.equals("/AdvantageKit/SystemStats/EpochTimeMicros")) return 1;
-    return -1;
+    if (name.startsWith("/AdvantageKit/")) name = name.substring("/AdvantageKit".length());
+    return name.equals("/SystemStats/EpochTimeMicros") || name.equals("/SystemStats/EpochTime")
+        ? 1 : -1;
   }
 }

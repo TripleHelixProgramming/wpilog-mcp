@@ -244,7 +244,8 @@ public final class SignalResolver {
       case BROWNOUT_FLAG -> {
         var flag = PowerFacts.flagEntry(log);
         yield new Resolution(role, flag.map(List::of).orElse(List.of()), flag.isPresent()
-            ? "a boolean named BrownedOut or IsBrownedOut (AdvantageKit /SystemStats/BrownedOut)"
+            ? "a boolean named BrownedOut or IsBrownedOut (AdvantageKit /SystemStats/BrownedOut, or "
+                + "/SystemStats/Faults/Brownout for 2027)"
             : "no boolean BrownedOut entry in this log", flag.map(List::of).orElse(List.of()),
             false, null, flag.isPresent() ? Tier.CONVENTION : Tier.NONE);
       }

@@ -33,6 +33,23 @@ class PowerFactsTest {
     }
   }
 
+  @Test void a2027LogIsNotSaidToComeFromARoboRio() {
+    // The 2027 controller's threshold is set from code (5 to 8 V) and has no logged or
+    // published default: the number stays an assumption, and the basis must not name a roboRIO
+    // as the controller this log came from.
+    var log = new MockLogBuilder().addNumericEntry("/x", new double[]{0}, new double[]{0})
+        .addEntry("DS:controlWord", "struct:ControlWord", List.of(new TimestampedValue(0, java.util.Map.of("enabled", true))))
+        .addBooleanEntry("/SystemStats/Faults/Brownout", new double[]{0, 1, 2}, new boolean[]{false, true, false})
+        .addBooleanEntry("/Elevator/Faults/Brownout", new double[]{0}, new boolean[]{true}).build();
+    var threshold = PowerFacts.threshold(log, null);
+    assertEquals(6.3, threshold.volts());
+    assertTrue(threshold.basis().contains("Systemcore"), threshold.basis());
+    assertFalse(threshold.basis().contains("does not record which"), threshold.basis());
+    // AdvantageKit's flag for that controller; a motor controller's own fault is not it
+    assertEquals("/SystemStats/Faults/Brownout", PowerFacts.flagEntry(log).orElseThrow());
+    assertEquals(1, PowerFacts.brownouts(log, "/SystemStats/Faults/Brownout", null, null).size());
+  }
+
   static List<TimestampedValue> series(double... voltsAtWholeSeconds) {
     var out = new ArrayList<TimestampedValue>();
     for (int i = 0; i < voltsAtWholeSeconds.length; i++) {

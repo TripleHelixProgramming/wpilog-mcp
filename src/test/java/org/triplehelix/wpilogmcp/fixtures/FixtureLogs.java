@@ -572,8 +572,8 @@ public final class FixtureLogs {
 
   /**
    * AdvantageKit for 2027: {@code Enabled} and {@code FMSAttached} as before, and one
-   * {@code RobotMode} string in place of {@code Autonomous} and {@code Test}. The same match as
-   * {@link #wpilib2027}.
+   * {@code RobotMode} string in place of {@code Autonomous} and {@code Test}; the wall clock is
+   * the double {@code EpochTime}. The same match as {@link #wpilib2027}.
    */
   static Fixture akit2027(Path dir) throws IOException {
     var path = dir.resolve("2026-akit_2027.wpilog");
@@ -597,7 +597,8 @@ public final class FixtureLogs {
         double t = loopTime(start, i);
         boolean enabled = enabledAt(SEGMENTS_2027, t);
         double drive = enabled ? 1.0 : 0.0;
-        w.dbl("/SystemStats/BatteryVoltage", t, enabled ? 12.0 : 12.6)
+        w.dbl("/SystemStats/EpochTime", t, epochMicros("2026-10-31T18:00:00Z", t))
+            .dbl("/SystemStats/BatteryVoltage", t, enabled ? 12.0 : 12.6)
             .structArr("/RealOutputs/SwerveModuleVelocities/Measured", SWERVE_MODULE_VELOCITY, t,
                 moduleStates(t, 2.0, drive))
             .structArr("/RealOutputs/SwerveModuleVelocities/SetpointsOptimized",

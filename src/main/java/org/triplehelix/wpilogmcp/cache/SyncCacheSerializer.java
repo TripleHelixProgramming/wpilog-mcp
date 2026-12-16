@@ -63,7 +63,9 @@ public class SyncCacheSerializer {
   // Version 12 corrects the cached clock-drift explanation's ms/hour conversion.
   // Version 13 retains exact WPILOG microsecond order (0.10.0), which can change the
   // wall-clock readings and numeric samples used to compute a cached REV synchronization.
-  public static final int CURRENT_FORMAT_VERSION = 13;
+  // Version 14 reads the wall clock AdvantageKit logs for 2027 (/SystemStats/EpochTime), so a
+  // log synchronized without it can now be placed by its clock.
+  public static final int CURRENT_FORMAT_VERSION = 14;
 
   /**
    * Whole-payload decoding retains encoded bytes and decoded objects at the same time. A 64 MiB

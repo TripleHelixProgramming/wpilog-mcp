@@ -76,20 +76,28 @@ final class PowerFacts {
           && Double.isFinite(n.doubleValue()) && n.doubleValue() > 0);
       if (last.isPresent()) return new Threshold(((Number) last.get().value()).doubleValue(), "logged", e.name());
     }
+    if (MatchTimeline.isFrom2027(log)) {
+      return new Threshold(DEFAULT_THRESHOLD, "default: 6.3 V, the roboRIO 1's, but this log is "
+          + "from the 2027 control system (Systemcore), whose threshold robot code can set from "
+          + "5 to 8 V and which this log does not record; pass brownout_threshold if it is known",
+          null);
+    }
     return new Threshold(DEFAULT_THRESHOLD, "default: roboRIO 1 (6.3 V); a roboRIO 2 defaults "
         + "to configurable 6.75 V, and this log does not record which is installed", null);
   }
 
   /**
    * The roboRIO brownout flag entry: a boolean whose leaf is BrownedOut or IsBrownedOut
-   * (AdvantageKit /SystemStats/BrownedOut, a logged RobotController.isBrownedOut()), lowest id.
+   * (AdvantageKit /SystemStats/BrownedOut, a logged RobotController.isBrownedOut()), or
+   * AdvantageKit's entry for the 2027 controller, /SystemStats/Faults/Brownout; lowest id.
    */
   static Optional<String> flagEntry(LogData log) {
     return log.entries().values().stream()
         .filter(e -> "boolean".equals(e.type()))
         .filter(e -> {
           var leaf = SignalResolver.leaf(e.name());
-          return leaf.equals("brownedout") || leaf.equals("isbrownedout");
+          return leaf.equals("brownedout") || leaf.equals("isbrownedout")
+              || e.name().toLowerCase(Locale.ROOT).endsWith("/systemstats/faults/brownout");
         })
         .min(Comparator.comparingInt(EntryInfo::id))
         .map(EntryInfo::name);

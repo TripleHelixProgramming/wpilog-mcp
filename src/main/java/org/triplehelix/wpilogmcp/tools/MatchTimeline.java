@@ -323,6 +323,16 @@ public final class MatchTimeline {
     return modeOf(ToolUtils.getValueAtTimeZoh(modeHistory(), t));
   }
 
+  /**
+   * Whether a log's Driver Station state has a 2027 form, which only robot code for that year's
+   * control system (Systemcore) writes.
+   */
+  static boolean isFrom2027(LogData log) {
+    var sources = sourcesOf(log);
+    return sources.robotMode() != null || sources.controlWord() != null
+        && CONTROL_WORD_TYPE.equals(log.entries().get(sources.controlWord()).type());
+  }
+
   /** Whether FMS was attached at {@code t}, or null when the log does not say. */
   public Boolean fmsAttachedAt(double t) {
     if (!fmsValues.isEmpty()) {
@@ -623,16 +633,18 @@ public final class MatchTimeline {
 
   /**
    * The season a log is from. The log's own wall clock comes first (AdvantageKit's
-   * {@code /SystemStats/EpochTimeMicros}, WPILib's {@code systemTime}), then the build date in
+   * {@code /SystemStats/EpochTimeMicros}, or {@code EpochTime} for 2027, and WPILib's
+   * {@code systemTime}), then the build date in
    * {@code /RealMetadata/BuildDate}, then a year in the file name, then the current year.
    */
   public static Season seasonOf(LogData log) {
-    for (var name : List.of("/SystemStats/EpochTimeMicros", "systemTime")) {
+    for (var name : List.of("/SystemStats/EpochTimeMicros", "/SystemStats/EpochTime",
+        "systemTime")) {
       var values = log.values().get(name);
       if (values == null) continue;
       for (int i = values.size() - 1; i >= 0; i--) {
-        if (values.get(i).value() instanceof Long micros) {
-          int year = Instant.ofEpochMilli(micros / 1000).atZone(ZoneOffset.UTC).getYear();
+        if (values.get(i).value() instanceof Number micros) {
+          int year = Instant.ofEpochMilli(micros.longValue() / 1000).atZone(ZoneOffset.UTC).getYear();
           if (year >= 2020 && year <= 2099) return new Season(year, "log_clock:" + name);
         }
       }
