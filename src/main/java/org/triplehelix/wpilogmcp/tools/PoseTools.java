@@ -370,7 +370,8 @@ public final class PoseTools {
               + "pose estimator's output; default: the robot pose", false)
           .addProperty("odometry_pose_entry", "string", "A pose from wheel odometry alone; "
               + "when given, its change is the prediction", false)
-          .addProperty("chassis_speeds_entry", "string", "struct:ChassisSpeeds to integrate "
+          .addProperty("chassis_speeds_entry", "string", SignalResolver.CHASSIS_SPEEDS_EXPECTED
+              + " to integrate "
               + "when no odometry pose is given; default: the measured chassis speeds", false)
           .addProperty("speeds_frame", "string", "'robot' (default, as kinematics produce "
               + "them) or 'field'", false)
@@ -412,7 +413,7 @@ public final class PoseTools {
         speedsRole = explicitSpeeds != null
             ? SignalResolver.explicit(log, SignalResolver.Role.CHASSIS_SPEEDS_MEASURED,
                 explicitSpeeds, "chassis_speeds_entry",
-                t -> t.equals("struct:ChassisSpeeds"), "struct:ChassisSpeeds")
+                SignalResolver::isChassisSpeeds, SignalResolver.CHASSIS_SPEEDS_EXPECTED)
             : SignalResolver.resolve(log, SignalResolver.Role.CHASSIS_SPEEDS_MEASURED);
         if (speedsRole.chosen().isEmpty()) {
           return ResponseBuilder.noMatch("No odometry to predict the pose's change: "
@@ -595,7 +596,7 @@ public final class PoseTools {
       return percentile(sorted, 0.5);
     }
 
-    /** Reads a struct:ChassisSpeeds entry (vx, vy, omega), in time order. */
+    /** Reads a chassis speeds entry (vx, vy, omega), in time order. */
     static List<Speeds> speeds(LogData log, String entry) {
       var values = log.values().get(entry);
       var out = new ArrayList<Speeds>();

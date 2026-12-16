@@ -471,6 +471,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Swerve states and chassis speeds in 2027 logs are recognized. WPILib 2027 renamed
+  `SwerveModuleState` to `SwerveModuleVelocity` (its `speed` field to `velocity`) and
+  `ChassisSpeeds` to `ChassisVelocities`; `analyze_swerve`, `pose_corrections` and
+  `resolve_signals` accept both, and the names the 2027 AdvantageKit template logs them under.
+  Before, they found no module states, and refused the entries as the wrong type when named.
+
 - Logs from 2027 robots (Systemcore) have a robot state again. WPILib 2027 replaced the `Enabled`,
   `Autonomous` and `Test` booleans and the integer `FMSControlData` with one `struct:ControlWord`
   (`DS:controlWord`, `NT:/DriverStation/ControlWord`), and AdvantageKit replaced `Autonomous` and

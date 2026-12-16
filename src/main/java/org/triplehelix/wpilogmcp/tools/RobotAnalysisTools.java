@@ -209,7 +209,8 @@ public final class RobotAnalysisTools {
 
     @Override
     public String description() {
-      return "Analyze swerve modules from SwerveModuleState entries: per module, mean and maximum "
+      return "Analyze swerve modules from SwerveModuleState entries (SwerveModuleVelocity in "
+          + "logs from 2027; the same rules apply): per module, mean and maximum "
           + "|speed| (magnitude; measured speeds are signed and negative about half the time), "
           + "and, with setpoints, speed tracking error (| |measured| - |setpoint| |, m/s, events "
           + "above slip_threshold) and steer error (angle difference modulo 180 deg, while the "
@@ -217,7 +218,8 @@ public final class RobotAnalysisTools {
           + "struct:SwerveModuleState[] array is one module per index (module[0..N-1]; the FL, "
           + "FR, BL, BR labels are the AdvantageKit template's order, an assumption). The "
           + "measured and setpoint entries are taken from a published naming, paired within one "
-          + "table: AdvantageKit SwerveStates/Measured with SetpointsOptimized or Setpoints, "
+          + "table: AdvantageKit SwerveStates/Measured (SwerveModuleVelocities/Measured for "
+          + "2027) with SetpointsOptimized or Setpoints, "
           + "CTRE DriveState/ModuleStates with ModuleTargets, YAGSL currentStates with "
           + "desiredStates. Otherwise the only SwerveModuleState entry is used (the log does not "
           + "say whether it is measured or commanded: a warning says so). Entries under other "
@@ -303,10 +305,11 @@ public final class RobotAnalysisTools {
         conventions.add("or the only struct:SwerveModuleState entry, when it is not named like "
             + "a setpoint (" + String.join(", ", SETPOINT_WORD_LIST) + ")");
         if (!states.measured().needsConfirmation()) {
-          return ResponseBuilder.noMatch("No SwerveModuleState entries"
+          return ResponseBuilder.noMatch("No SwerveModuleState (SwerveModuleVelocity from 2027) entries"
                   + (prefix != null ? " under " + prefix : "") + " in this log.")
               .lookedFor(conventions)
-              .hint("search_entries with type 'SwerveModuleState' lists module states; pass "
+              .hint("search_entries with type 'SwerveModuleState' or 'SwerveModuleVelocity' lists "
+                  + "module states; pass "
                   + "measured_entry (and setpoint_entry) to choose the entries.")
               .build();
         }

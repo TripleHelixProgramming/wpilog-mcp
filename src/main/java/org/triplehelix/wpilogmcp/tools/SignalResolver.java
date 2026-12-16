@@ -871,6 +871,9 @@ public final class SignalResolver {
   static final List<ModuleStateConvention> MODULE_STATE_CONVENTIONS = List.of(
       new ModuleStateConvention("AdvantageKit swerve template", "SwerveStates/Measured",
           List.of("SwerveStates/SetpointsOptimized", "SwerveStates/Setpoints")),
+      new ModuleStateConvention("AdvantageKit 2027 swerve template",
+          "SwerveModuleVelocities/Measured", List.of("SwerveModuleVelocities/SetpointsOptimized",
+              "SwerveModuleVelocities/Setpoints")),
       new ModuleStateConvention("CTRE swerve telemetry", "DriveState/ModuleStates",
           List.of("DriveState/ModuleTargets")),
       new ModuleStateConvention("YAGSL telemetry", "swerve/advantagescope/currentStates",
@@ -880,8 +883,25 @@ public final class SignalResolver {
     return MODULE_STATE_CONVENTIONS.stream().filter(c -> c.tableOf(name) != null).findFirst();
   }
 
+  /** WPILib's module state type, and the name it has from 2027 (the same speed and angle). */
+  private static final List<String> MODULE_STATE_TYPES =
+      List.of("struct:SwerveModuleState", "struct:SwerveModuleVelocity");
+  private static final String MODULE_STATES_EXPECTED = "struct:SwerveModuleState or "
+      + "struct:SwerveModuleState[] (SwerveModuleVelocity from 2027)";
+
   private static boolean isModuleStates(String type) {
-    return type.equals("struct:SwerveModuleState") || type.equals("struct:SwerveModuleState[]");
+    return MODULE_STATE_TYPES.contains(type.endsWith("[]")
+        ? type.substring(0, type.length() - 2) : type);
+  }
+
+  /** WPILib's chassis speeds type, and the name it has from 2027 (the same fields). */
+  private static final List<String> CHASSIS_SPEEDS_TYPES =
+      List.of("struct:ChassisSpeeds", "struct:ChassisVelocities");
+  static final String CHASSIS_SPEEDS_EXPECTED =
+      "struct:ChassisSpeeds (ChassisVelocities from 2027)";
+
+  static boolean isChassisSpeeds(String type) {
+    return CHASSIS_SPEEDS_TYPES.contains(type);
   }
 
   /** The measured and setpoint module states analyze_swerve reads. */
@@ -911,7 +931,7 @@ public final class SignalResolver {
     Resolution measured;
     if (measuredExplicit != null) {
       measured = explicit(log, Role.MODULE_STATES_MEASURED, measuredExplicit, "measured_entry",
-          SignalResolver::isModuleStates, "struct:SwerveModuleState or struct:SwerveModuleState[]");
+          SignalResolver::isModuleStates, MODULE_STATES_EXPECTED);
     } else {
       var conventional = names.stream().filter(n -> moduleConvention(n).isPresent()).toList();
       if (!conventional.isEmpty()) {
@@ -940,7 +960,7 @@ public final class SignalResolver {
     var others = names.stream().filter(n -> !n.equals(chosenMeasured)).toList();
     if (setpointExplicit != null) {
       setpoint = explicit(log, Role.MODULE_STATES_SETPOINT, setpointExplicit, "setpoint_entry",
-          SignalResolver::isModuleStates, "struct:SwerveModuleState or struct:SwerveModuleState[]");
+          SignalResolver::isModuleStates, MODULE_STATES_EXPECTED);
     } else if (chosenMeasured == null) {
       setpoint = names.isEmpty()
           ? new Resolution(Role.MODULE_STATES_SETPOINT, List.of(), "no SwerveModuleState entries"
@@ -1146,15 +1166,16 @@ public final class SignalResolver {
   private static Resolution chassisSpeeds(LogData log, Role role) {
     boolean wantSetpoint = role == Role.CHASSIS_SPEEDS_SETPOINT;
     var candidates = byId(log).stream()
-        .filter(e -> e.type().equals("struct:ChassisSpeeds"))
+        .filter(e -> isChassisSpeeds(e.type()))
         .filter(e -> log.sampleCount(e.name()) > 0)
         .map(EntryInfo::name).toList();
     var known = candidates.stream().filter(n -> {
       String path = conventionName(n);
       String leaf = wantSetpoint ? "Setpoints" : "Measured";
-      return path.equals("/SwerveChassisSpeeds/" + leaf)
-          || path.equals("/RealOutputs/SwerveChassisSpeeds/" + leaf)
-          || path.equals("/ReplayOutputs/SwerveChassisSpeeds/" + leaf)
+      return List.of("", "/RealOutputs", "/ReplayOutputs").stream()
+              // the AdvantageKit template's table, and its name for 2027
+              .anyMatch(root -> path.equals(root + "/SwerveChassisSpeeds/" + leaf)
+                  || path.equals(root + "/SwerveChassisVelocities/" + leaf))
           // YAGSL SwerveDriveTelemetry publishes these exact SmartDashboard struct topics.
           || path.equals("/SmartDashboard/swerve/advantagescope/"
               + (wantSetpoint ? "desiredChassisSpeeds" : "measuredChassisSpeeds"))
@@ -1165,13 +1186,14 @@ public final class SignalResolver {
       ToIntFunction<String> rank = n -> conventionName(n).startsWith("/ReplayOutputs/") ? 1 : 0;
       String chosen = known.stream().min(java.util.Comparator.comparingInt(rank)).orElseThrow();
       String basis = rank.applyAsInt(chosen) == 1
-          ? "AdvantageKit SwerveChassisSpeeds replayed value; no original chassis-speed convention present"
-          : "AdvantageKit SwerveChassisSpeeds, YAGSL telemetry or CTRE DriveState/Speeds";
+          ? "AdvantageKit swerve template, replayed value; no original chassis-speed convention present"
+          : "AdvantageKit SwerveChassisSpeeds (SwerveChassisVelocities for 2027), YAGSL "
+              + "telemetry or CTRE DriveState/Speeds";
       return ranked(role, chosen, known, rank, basis, null, Tier.CONVENTION);
     }
     if (!wantSetpoint && candidates.size() == 1) {
       return ranked(role, candidates.get(0), candidates, n -> 0,
-          "the only struct:ChassisSpeeds entry; it may be a setpoint rather than measured speed; "
+          "the only " + CHASSIS_SPEEDS_EXPECTED + " entry; it may be a setpoint rather than measured speed; "
               + "confirm its role from the robot source", null, Tier.TYPE);
     }
     return heuristic(role, candidates, "no published chassis-speed role; confirm an entry");

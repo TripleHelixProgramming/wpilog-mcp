@@ -727,7 +727,9 @@ final class DomainChecks {
       }
       var layout = layout(s.type.substring("struct:".length(), s.type.length() - 2),
           c.schemas(), 0);
-      var speed = layout == null ? null : layout.fields().get("speed");
+      // SwerveModuleVelocity, the type's name from 2027, calls the speed a velocity
+      var speed = layout == null ? null : layout.fields().getOrDefault("speed",
+          layout.fields().get("velocity"));
       if (speed == null || layout.size() == 0) {
         c.notes.add(what + " not compared: no schema with a speed field");
         continue;

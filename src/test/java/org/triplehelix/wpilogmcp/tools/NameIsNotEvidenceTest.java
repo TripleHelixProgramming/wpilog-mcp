@@ -93,6 +93,19 @@ class NameIsNotEvidenceTest extends ToolTestBase {
   class Swerve {
 
     @Test
+    @DisplayName("the published names hold for 2027's type too, as AdvantageKit's alphas log it")
+    void conventionWith2027Type() throws Exception {
+      var type = "struct:SwerveModuleVelocity[]";
+      var log = new MockLogBuilder().setPath("/mock/convention_2027.wpilog")
+          .addEntry("/RealOutputs/SwerveStates/Setpoints", type, states(1.25))
+          .addEntry("/RealOutputs/SwerveStates/Measured", type, states(1.0)).build();
+      putLogInCache(log);
+      var r = call("analyze_swerve", log.path());
+      assertEquals("/RealOutputs/SwerveStates/Measured", entry(r, "measured"), r.toString());
+      assertEquals("/RealOutputs/SwerveStates/Setpoints", entry(r, "setpoint"), r.toString());
+    }
+
+    @Test
     @DisplayName("the published conventions resolve, each paired within its own table")
     void conventions() throws Exception {
       record Case(String source, String measured, String setpoint, List<String> others) {}

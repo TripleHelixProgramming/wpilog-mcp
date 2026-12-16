@@ -54,6 +54,60 @@ class SwerveFixtureTest extends FixtureToolTestBase {
   }
 
   @Test
+  @DisplayName("2027's SwerveModuleVelocity[]: the template's new names resolve, speeds are read")
+  void moduleVelocities2027() {
+    var r = call("analyze_swerve", "akit_2027", "scope", "enabled");
+    var inputs = r.getAsJsonObject("inputs").getAsJsonObject("entries");
+    assertEquals("/RealOutputs/SwerveModuleVelocities/Measured", inputs.get("measured").getAsString());
+    assertEquals("/RealOutputs/SwerveModuleVelocities/SetpointsOptimized",
+        inputs.get("setpoint").getAsString());
+    var module = objects(r.getAsJsonArray("modules")).get(0);
+    // The fixture logs every 0.1 s; 2 m/s amplitude measured, 2.1 m/s commanded
+    double sum = 0;
+    int n = 0;
+    for (double[] window : new double[][] {{10.0, 30.0}, {33.0, 173.0}}) {
+      for (double t = window[0]; t < window[1] - 1e-9; t += 0.1) {
+        sum += Math.abs(2.0 * Math.sin(0.5 * t));
+        n++;
+      }
+    }
+    assertEquals(n, module.get("samples").getAsInt());
+    assertEquals(sum / n, module.get("mean_abs_speed_mps").getAsDouble(), 1e-9);
+    assertEquals(0.05 * sum / n,
+        module.getAsJsonObject("speed_tracking_error").get("mean_mps").getAsDouble(), 1e-9);
+  }
+
+  @Test
+  @DisplayName("2027 module states under a team's own names are candidates, and are read when named")
+  void teamNames2027() {
+    var r = call("analyze_swerve", "wpilib_2027");
+    assertEquals("no_match", r.get("status").getAsString());
+    assertTrue(r.get("needs_confirmation").getAsBoolean());
+    assertEquals(2, r.getAsJsonArray("candidates").size());
+    var named = call("analyze_swerve", "wpilib_2027",
+        "measured_entry", "NT:/Telemetry/Swerve/Module States",
+        "setpoint_entry", "NT:/Telemetry/Swerve/Module Setpoints");
+    assertEquals(4, named.get("module_count").getAsInt(), named.toString());
+  }
+
+  @Test
+  @DisplayName("2027's ChassisVelocities: the template's names resolve and predict the pose")
+  void chassisVelocities2027() {
+    var roles = call("resolve_signals", "akit_2027").getAsJsonObject("roles");
+    assertEquals("/RealOutputs/SwerveChassisVelocities/Measured",
+        roles.getAsJsonObject("chassis_speeds_measured").get("entry").getAsString());
+    assertEquals("/RealOutputs/SwerveChassisVelocities/Setpoints",
+        roles.getAsJsonObject("chassis_speeds_setpoint").get("entry").getAsString());
+    // The pose moves exactly as the speeds say, so nothing but the enable edges can differ
+    var r = call("pose_corrections", "akit_2027", "start_time", 40.0, "end_time", 170.0,
+        "max_interval_sec", 0.2);
+    assertEquals("ok", r.get("status").getAsString(), r.toString());
+    assertEquals("/RealOutputs/SwerveChassisVelocities/Measured",
+        r.getAsJsonObject("odometry").get("entry").getAsString());
+    assertEquals(0, r.getAsJsonArray("corrections").size());
+  }
+
+  @Test
   @DisplayName("drift discovery skips the one-sample trajectory and the vision pose array (A4)")
   void driftSkippedWithReason() {
     var r = call("analyze_swerve", "swerve_array");

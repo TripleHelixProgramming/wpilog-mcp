@@ -7,11 +7,13 @@ package org.triplehelix.wpilogmcp.fixtures;
 import static org.triplehelix.wpilogmcp.fixtures.FixtureWriter.AKIT_METADATA;
 
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.CHASSIS_SPEEDS;
+import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.CHASSIS_VELOCITIES;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.CONTROL_WORD;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.POSE2D;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.POSE3D;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.ROTATION2D;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.SWERVE_MODULE_STATE;
+import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.SWERVE_MODULE_VELOCITY;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.chassisSpeeds;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.controlWord;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.pose2d;
@@ -554,7 +556,14 @@ public final class FixtureLogs {
       int n = loops(start, end);
       for (int i = 0; i < n; i += 5) {
         double t = loopTime(start, i);
-        w.dbl("NT:/Telemetry/BatteryVoltage", t, enabledAt(SEGMENTS_2027, t) ? 12.0 : 12.6);
+        boolean enabled = enabledAt(SEGMENTS_2027, t);
+        double drive = enabled ? 1.0 : 0.0;
+        // A team's own names: which entry holds the measured states is not the server's to guess
+        w.dbl("NT:/Telemetry/BatteryVoltage", t, enabled ? 12.0 : 12.6)
+            .structArr("NT:/Telemetry/Swerve/Module States", SWERVE_MODULE_VELOCITY, t,
+                moduleStates(t, 2.0, drive))
+            .structArr("NT:/Telemetry/Swerve/Module Setpoints", SWERVE_MODULE_VELOCITY, t,
+                moduleStates(t, 2.1, drive));
       }
     }
     return new Fixture("wpilib_2027", path,
@@ -586,12 +595,29 @@ public final class FixtureLogs {
       int n = loops(start, end);
       for (int i = 0; i < n; i += 5) {
         double t = loopTime(start, i);
-        w.dbl("/SystemStats/BatteryVoltage", t, enabledAt(SEGMENTS_2027, t) ? 12.0 : 12.6);
+        boolean enabled = enabledAt(SEGMENTS_2027, t);
+        double drive = enabled ? 1.0 : 0.0;
+        w.dbl("/SystemStats/BatteryVoltage", t, enabled ? 12.0 : 12.6)
+            .structArr("/RealOutputs/SwerveModuleVelocities/Measured", SWERVE_MODULE_VELOCITY, t,
+                moduleStates(t, 2.0, drive))
+            .structArr("/RealOutputs/SwerveModuleVelocities/SetpointsOptimized",
+                SWERVE_MODULE_VELOCITY, t, moduleStates(t, 2.1, drive))
+            .struct("/RealOutputs/SwerveChassisVelocities/Measured", CHASSIS_VELOCITIES, t,
+                chassisSpeeds(drive, 0.0, 0.0))
+            .struct("/RealOutputs/SwerveChassisVelocities/Setpoints", CHASSIS_VELOCITIES, t,
+                chassisSpeeds(drive * 1.1, 0.0, 0.0))
+            .struct("/RealOutputs/Odometry/Robot", POSE2D, t, pose2d(distance2027(t), 0.0, 0.0));
       }
     }
     return new Fixture("akit_2027", path,
         "AdvantageKit 2027: Enabled, and RobotMode in place of Autonomous and Test",
         List.of("E1"));
+  }
+
+  /** How far the 2027 AdvantageKit robot has driven: 1 m/s along x while it is enabled. */
+  private static double distance2027(double t) {
+    return SEGMENTS_2027.stream()
+        .mapToDouble(s -> Math.max(0, Math.min(t, s.end()) - s.start())).sum();
   }
 
   static Fixture swervePerModule(Path dir) throws IOException {

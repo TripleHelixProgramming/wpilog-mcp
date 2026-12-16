@@ -41,9 +41,10 @@ final class StructFields {
     return List.of();
   }
 
-  // SwerveModuleState: WPILib schema "double speed;Rotation2d angle"
+  // SwerveModuleState: WPILib schema "double speed;Rotation2d angle"; from 2027 the type is
+  // SwerveModuleVelocity, "double velocity;Rotation2d angle", with the same meaning
   static Double moduleSpeed(Object state) {
-    return number(state, "speed", "speed_mps");
+    return number(state, "speed", "velocity", "speed_mps");
   }
 
   static Double moduleAngle(Object state) {

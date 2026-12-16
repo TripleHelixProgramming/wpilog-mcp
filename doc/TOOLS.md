@@ -838,8 +838,8 @@ The conventions use exact paths after stripping the `NT:` and `/AdvantageKit` wr
 | `vision_pose` | the only scalar `Pose2d`/`Pose3d` with at least two samples under a vision, camera, PhotonVision, or Limelight path | `vision_entry` |
 | `auto_chooser` | the one chooser whose key contains `auto`: a WPILib `SendableChooser`'s `active` entry, or AdvantageKit's `/NetworkInputs/SmartDashboard/<key>` | `chooser_entry` |
 | `path_setpoint` / `path_actual` | `PathPlanner/targetPose`, AdvantageKit `Odometry/TrajectorySetpoint` / `PathPlanner/currentPose`, else the robot pose | `path_setpoint_entry` / `path_actual_entry` |
-| `module_states_measured` / `_setpoint` | AdvantageKit `SwerveStates/Measured` with `SwerveStates/SetpointsOptimized` or `Setpoints`; CTRE `DriveState/ModuleStates` with `ModuleTargets`; YAGSL `swerve/advantagescope/currentStates` with `desiredStates` (the setpoint in the measured entry's own table); or, for measured, the only `SwerveModuleState` entry when it is not named like a setpoint | `measured_entry` / `setpoint_entry` |
-| `chassis_speeds_measured` / `_setpoint` | AdvantageKit `/SwerveChassisSpeeds/Measured` / `Setpoints`, also under `/RealOutputs` or `/ReplayOutputs` (original values rank ahead of replay, whose basis states it is replayed); YAGSL `/SmartDashboard/swerve/advantagescope/measuredChassisSpeeds` / `desiredChassisSpeeds`; CTRE `/DriveState/Speeds` for measured. A lone `struct:ChassisSpeeds` is a type-only fallback, whose role may be a setpoint. | none |
+| `module_states_measured` / `_setpoint` | AdvantageKit `SwerveStates/Measured` (`SwerveModuleVelocities/Measured` for 2027) with `SetpointsOptimized` or `Setpoints`; CTRE `DriveState/ModuleStates` with `ModuleTargets`; YAGSL `swerve/advantagescope/currentStates` with `desiredStates` (the setpoint in the measured entry's own table); or, for measured, the only `SwerveModuleState` entry when it is not named like a setpoint | `measured_entry` / `setpoint_entry` |
+| `chassis_speeds_measured` / `_setpoint` | AdvantageKit `/SwerveChassisSpeeds/Measured` / `Setpoints`, also under `/RealOutputs` or `/ReplayOutputs` (original values rank ahead of replay, whose basis states it is replayed); YAGSL `/SmartDashboard/swerve/advantagescope/measuredChassisSpeeds` / `desiredChassisSpeeds`; CTRE `/DriveState/Speeds` for measured. For 2027, AdvantageKit's `/SwerveChassisVelocities/Measured` / `Setpoints`. A lone `struct:ChassisSpeeds` (`ChassisVelocities` from 2027) is a type-only fallback, whose role may be a setpoint. | none |
 | `vision_pose_observations` | `struct:PoseObservation[]` entries (the AdvantageKit vision template's record: a timestamp and a pose) | `vision_entries` |
 | `vision_targets` | `struct:TargetObservation` entries with yaw and pitch fields; has-target flags as Limelight's `<table>/tv` and PhotonVision's `photonvision/<camera>/hasTarget` | `vision_entries` |
 | `gyro_yaw` | a yaw entry under a gyro, Pigeon, NavX, Canandgyro, IMU, or AHRS path | none |
@@ -1458,6 +1458,8 @@ Find when the robot was enabled, in which mode, and, when the log holds a match,
 ### `analyze_swerve`
 Analyze swerve modules from `SwerveModuleState` entries: speed magnitudes per module and, when setpoints are logged, how well each module tracks them.
 
+From 2027 WPILib names this type `SwerveModuleVelocity`, with the same speed and angle. Everything below applies to both.
+
 **How module states are found:**
 - A `struct:SwerveModuleState[]` array is one module per index, labeled `module[0]` to `module[N-1]`. For four modules, `assumed_position` gives the AdvantageKit template's order (front-left, front-right, back-left, back-right). The log does not record that order, and `module_order_note` says so.
 - The measured and setpoint entries are taken from a published naming, with the setpoint in the same table as the measured entry and paired with it by index:
@@ -1465,6 +1467,7 @@ Analyze swerve modules from `SwerveModuleState` entries: speed magnitudes per mo
   | Source | Measured | Setpoint |
   |---|---|---|
   | AdvantageKit swerve template | `SwerveStates/Measured` | `SwerveStates/SetpointsOptimized`, else `SwerveStates/Setpoints` |
+  | AdvantageKit 2027 swerve template | `SwerveModuleVelocities/Measured` | `SwerveModuleVelocities/SetpointsOptimized`, else `SwerveModuleVelocities/Setpoints` |
   | CTRE swerve telemetry | `DriveState/ModuleStates` | `DriveState/ModuleTargets` |
   | YAGSL telemetry | `swerve/advantagescope/currentStates` | `swerve/advantagescope/desiredStates` |
 
@@ -2162,7 +2165,7 @@ the robot source or pass the correct entry.
 - `path` (required): Path to the log file
 - `pose_entry` (optional): The pose, e.g. a pose estimator's output; default: the `robot_pose` role
 - `odometry_pose_entry` (optional): A pose from wheel odometry alone; when given, its change is the prediction
-- `chassis_speeds_entry` (optional): `struct:ChassisSpeeds` to integrate when no odometry pose is given; default: the shared resolver's measured chassis speeds role (a published convention, original values before replay, or the only `ChassisSpeeds` with its possible setpoint role stated; other entries are listed to confirm)
+- `chassis_speeds_entry` (optional): `struct:ChassisSpeeds` (`ChassisVelocities` from 2027) to integrate when no odometry pose is given; default: the shared resolver's measured chassis speeds role (a published convention, original values before replay, or the only `ChassisSpeeds` with its possible setpoint role stated; other entries are listed to confirm)
 - `speeds_frame` (optional): `robot` (default, as kinematics produce them) or `field`
 - `threshold_m` (optional): Residual translation that counts as a correction (default 0.05 m)
 - `heading_threshold_rad` (optional): Residual heading that also counts (default: none)
@@ -3807,6 +3810,7 @@ A decoded value is a nested object with the schema's field names, in schema orde
 | `Pose2d` | `{"translation": {"x", "y"}, "rotation": {"value", "_derived": {"degrees"}}}` |
 | `Pose3d` | `{"translation": {"x", "y", "z"}, "rotation": {"q": {"w", "x", "y", "z"}, "_derived": {"roll", "pitch", "yaw", "roll_deg", "pitch_deg", "yaw_deg"}}}` |
 | `SwerveModuleState` | `{"speed", "angle": {"value", "_derived": {"degrees"}}}` |
+| `SwerveModuleVelocity` (2027) | `{"velocity", "angle": {"value", "_derived": {"degrees"}}}` |
 | enum field, e.g. `PoseObservation.type` | `{"value": 2, "label": "PHOTONVISION"}` |
 
 `_derived` values are computed by the server from WPILib's `Rotation2d` and `Rotation3d`, wherever they are nested, and only when the log's schema for them is WPILib's.

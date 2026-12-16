@@ -38,6 +38,12 @@ public final class WpiStructs {
       "double speed;Rotation2d angle", 16, List.of(ROTATION2D));
   public static final Type CHASSIS_SPEEDS = new Type("ChassisSpeeds",
       "double vx;double vy;double omega", 24, List.of());
+  /** {@link #SWERVE_MODULE_STATE} from 2027: the same two values, the first renamed. */
+  public static final Type SWERVE_MODULE_VELOCITY = new Type("SwerveModuleVelocity",
+      "double velocity;Rotation2d angle", 16, List.of(ROTATION2D));
+  /** {@link #CHASSIS_SPEEDS} from 2027. */
+  public static final Type CHASSIS_VELOCITIES = new Type("ChassisVelocities",
+      "double vx;double vy;double omega", 24, List.of());
   public static final Type QUATERNION = new Type("Quaternion",
       "double w;double x;double y;double z", 32, List.of());
   public static final Type ROTATION3D = new Type("Rotation3d", "Quaternion q", 32,
