@@ -70,7 +70,7 @@ final class DomainChecks {
     var names = new LinkedHashSet<String>();
     if (ok(a.phases())) {
       var in = a.phases().getAsJsonObject("inputs").getAsJsonObject("entries");
-      for (var role : List.of("enabled", "autonomous", "test", "control_word")) {
+      for (var role : List.of("enabled", "autonomous", "test", "robot_mode", "control_word")) {
         if (in.has(role)) names.add(in.get(role).getAsString());
       }
     }
@@ -93,6 +93,13 @@ final class DomainChecks {
   /** The entries whose payloads the checks need: module state arrays, and every struct schema. */
   static Set<String> rawEntries(Answers a, IndependentLog survey) {
     var names = new LinkedHashSet<String>();
+    if (ok(a.phases())) {
+      var in = a.phases().getAsJsonObject("inputs").getAsJsonObject("entries");
+      for (var role : List.of("robot_mode", "control_word")) {
+        var series = in.has(role) ? survey.series.get(str(in, role)) : null;
+        if (series != null && series.width == 0) names.add(series.name);
+      }
+    }
     if (ok(a.swerve()) && "array".equals(str(a.swerve(), "layout"))) {
       for (var m : a.swerve().getAsJsonArray("modules")) {
         names.add(str(m.getAsJsonObject(), "measured_entry"));
@@ -124,7 +131,7 @@ final class DomainChecks {
       c.controlWord = !in.has("enabled") && in.has("control_word");
       var name = in.has("enabled") ? str(in, "enabled") : str(in, "control_word");
       if (name != null) {
-        c.enabled = c.usable(name, "the enabled state");
+        c.enabled = stateWord(c, c.usable(name, "the enabled state"));
         c.enabledKnown = c.enabled != null;
       }
       phaseModes(c, a.phases());
@@ -317,7 +324,10 @@ final class DomainChecks {
     IndependentLog.Series test = null;
     var use = "get_match_phases modes";
     if (c.controlWord) {
-      control = c.usable(str(in, "control_word"), use);
+      control = stateWord(c, c.usable(str(in, "control_word"), use));
+      if (control == null) return;
+    } else if (in.has("robot_mode")) {
+      control = stateWord(c, c.usable(str(in, "robot_mode"), use));
       if (control == null) return;
     } else {
       if (in.has("autonomous") && (auto = c.usable(str(in, "autonomous"), use)) == null) return;
@@ -352,12 +362,50 @@ final class DomainChecks {
     }
   }
 
+  /** A bit outside every control word, for a state whose mode the Driver Station left unknown. */
+  private static final long MODE_UNKNOWN = 1L << 32;
+
+  /** The stored numbers of WPILib 2027's robot modes, as bits of the 2026 control word. */
+  private static final long[] MODE_BITS = {MODE_UNKNOWN, 2, 0, 4};
+
+  /**
+   * The 2027 forms of the robot's state, as the integer control word of earlier years (bit 0
+   * enabled, bit 1 autonomous, bit 2 test): WPILib's packed struct, read by the bit positions of
+   * its hal (HAL_CONTROLWORD_*_MASK) rather than by the schema the server reads, and
+   * AdvantageKit's mode names, which carry no enabled bit. Any other series is returned as it is.
+   */
+  private static IndependentLog.Series stateWord(Context c, IndependentLog.Series s) {
+    if (s == null || !s.keptRaw) return s;
+    var out = new IndependentLog.Series(s.name, s.type, true, false);
+    for (int i = 0; i < s.records; i++) {
+      var payload = s.payloads.get(i);
+      long bits;
+      if (s.type.equals("struct:ControlWord")) {
+        if (payload.length != 8) {
+          c.notes.add(s.name + " not compared: a control word of " + payload.length + " bytes");
+          return null;
+        }
+        long word = ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN).getLong();
+        bits = (word >>> 58 & 1) | MODE_BITS[(int) (word >>> 56 & 3)];
+      } else {
+        int mode = List.of("UNKNOWN", "AUTONOMOUS", "TELEOPERATED", "UTILITY")
+            .indexOf(new String(payload, StandardCharsets.UTF_8));
+        bits = MODE_BITS[Math.max(mode, 0)];
+      }
+      out.add(Math.round(s.payloadTimes.get(i) * 1e6), bits);
+      out.records++;
+      out.numeric++;
+    }
+    return out;
+  }
+
   private static String modeAt(double t, IndependentLog.Series control,
       IndependentLog.Series auto, IndependentLog.Series test) {
     if (control != null) {
       double w = heldAt(control, t);
       if (Double.isNaN(w)) return "unknown";
       long bits = (long) w;
+      if ((bits & MODE_UNKNOWN) != 0) return "unknown";
       if ((bits & 4) != 0) return "test";
       return (bits & 2) != 0 ? "auto" : "teleop";
     }

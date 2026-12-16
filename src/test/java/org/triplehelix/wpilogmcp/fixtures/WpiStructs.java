@@ -47,6 +47,15 @@ public final class WpiStructs {
   public static final Type POSE3D = new Type("Pose3d",
       "Translation3d translation;Rotation3d rotation", 56, List.of(TRANSLATION3D, ROTATION3D));
 
+  /** WPILib 2027's Driver Station state; its first alphas call mode 3 {@code test}. */
+  public static final Type CONTROL_WORD = new Type("ControlWord",
+      "uint64 opModeHash:56;enum{unknown=0,autonomous=1,teleoperated=2,utility=3} uint64 "
+          + "robotMode:2;bool enabled:1;bool eStop:1;bool fmsAttached:1;bool dsAttached:1;", 8,
+      List.of());
+
+  /** The robot modes of {@link #CONTROL_WORD}, by their stored number. */
+  public enum RobotMode { UNKNOWN, AUTONOMOUS, TELEOPERATED, UTILITY }
+
   static ByteBuffer le(int size) {
     return ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN);
   }
@@ -61,6 +70,13 @@ public final class WpiStructs {
 
   public static byte[] swerveModuleState(double speed, double angleRadians) {
     return le(16).putDouble(speed).putDouble(angleRadians).array();
+  }
+
+  /** A control word with the Driver Station attached and an arbitrary op mode. */
+  public static byte[] controlWord(RobotMode mode, boolean enabled, boolean fmsAttached) {
+    long word = 0xA1B2C3D4E5F607L | (long) mode.ordinal() << 56 | (enabled ? 1L << 58 : 0)
+        | (fmsAttached ? 1L << 60 : 0) | 1L << 61;
+    return le(8).putLong(word).array();
   }
 
   public static byte[] chassisSpeeds(double vx, double vy, double omega) {

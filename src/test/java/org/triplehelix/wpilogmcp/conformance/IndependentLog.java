@@ -179,7 +179,7 @@ final class IndependentLog {
       factSizes[facts++] = size;
     }
 
-    private void add(long timeMicros, double value) {
+    void add(long timeMicros, double value) {
       if (n == times.length) {
         int capacity = Math.max(64, n * 2);
         times = Arrays.copyOf(times, capacity);

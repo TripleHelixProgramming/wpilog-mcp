@@ -294,7 +294,8 @@ public final class FrcDomainTools {
                 + "built from: no DriverStation state, no battery voltage entry, no roboRIO "
                 + "brownout flag, and no text entries.")
             .lookedFor(List.of("boolean Enabled/Autonomous/Test/FMSAttached under "
-                + "/DriverStation/ or DS:, or int64 FMSInfo/FMSControlData",
+                + "/DriverStation/ or DS:, struct:ControlWord DS:controlWord or "
+                + "DriverStation/ControlWord (2027), or int64 FMSInfo/FMSControlData",
                 "a battery voltage entry (BatteryVoltage, or Voltage under "
                     + "PowerDistribution/PDH/PDP/Battery; voltage_entry names another)",
                 "a boolean BrownedOut flag", "string, string[], or json entries"))
@@ -358,6 +359,7 @@ public final class FrcDomainTools {
 
       builder.addInput("enabled", dsSources.enabled())
           .addInput("autonomous", dsSources.autonomous())
+          .addInput("robot_mode", dsSources.robotMode())
           .addInput("control_word", dsSources.controlWord())
           .addInput("voltage", voltageEntry.orElse(null))
           .addInput("rio_brownout_flag", rioFlagEntry);
@@ -1460,7 +1462,8 @@ public final class FrcDomainTools {
         return ResponseBuilder.noMatch("No DriverStation state entries found, so autonomous "
                 + "periods cannot be identified.")
             .lookedFor(List.of("boolean Enabled and Autonomous entries under /DriverStation/ "
-                + "or DS:", "int64 FMSInfo/FMSControlData"))
+                + "or DS:", "struct:ControlWord DS:controlWord or DriverStation/ControlWord (2027)",
+                "int64 FMSInfo/FMSControlData"))
             .hint("Use get_match_phases to see what the server can determine about this log.")
             .build();
       }
@@ -1469,18 +1472,22 @@ public final class FrcDomainTools {
           .filter(seg -> seg.mode() == MatchTimeline.Mode.AUTO).toList();
       if (periods.isEmpty()) {
         String reason;
-        if (sources.autonomous() == null && sources.controlWord() == null) {
+        if (timeline.modeSource().isEmpty()) {
           reason = "The log has no Autonomous entry, so autonomous periods cannot be identified.";
         } else if (!timeline.autonomousEverTrue()) {
-          reason = "No autonomous period: " + sources.autonomous() + " has "
-              + timeline.autonomousSampleCount() + " sample(s), all false (DriverStation values "
+          reason = "No autonomous period: " + timeline.modeSource().orElseThrow() + " has "
+              + timeline.autonomousSampleCount() + " sample(s), "
+              + (sources.autonomous() != null ? "all false" : "none in autonomous")
+              + " (DriverStation values "
               + "are logged on change and hold until the next sample).";
         } else {
           reason = "Autonomous mode was set, but the robot was never enabled while in it.";
         }
         var na = ResponseBuilder.notApplicable(reason)
             .addInput("enabled", sources.enabled())
-            .addInput("autonomous", sources.autonomous());
+            .addInput("autonomous", sources.autonomous())
+            .addInput("robot_mode", sources.robotMode())
+            .addInput("control_word", sources.controlWord());
         chooser.ifPresent(c -> na.addInput("selected_routine", c));
         return na.build();
       }
@@ -1488,7 +1495,9 @@ public final class FrcDomainTools {
       var game = timeline.game();
       var builder = success()
           .addInput("enabled", sources.enabled())
-          .addInput("autonomous", sources.autonomous());
+          .addInput("autonomous", sources.autonomous())
+          .addInput("robot_mode", sources.robotMode())
+          .addInput("control_word", sources.controlWord());
       chooser.ifPresent(c -> builder.addInput("selected_routine", c));
 
       var pathEntries = setpointRole.chosen().isPresent() && actualRole.chosen().isPresent()

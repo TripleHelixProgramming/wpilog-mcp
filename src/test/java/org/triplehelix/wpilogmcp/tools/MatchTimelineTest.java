@@ -7,6 +7,7 @@ package org.triplehelix.wpilogmcp.tools;
 import static org.junit.jupiter.api.Assertions.*;
 
 import edu.wpi.first.util.datalog.DataLogReader;
+import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +23,8 @@ import org.triplehelix.wpilogmcp.fixtures.FixtureLogs;
 import org.triplehelix.wpilogmcp.log.LazyParsedLog;
 import org.triplehelix.wpilogmcp.log.LogData;
 import org.triplehelix.wpilogmcp.log.TimestampedValue;
+import org.triplehelix.wpilogmcp.log.struct.EnumValue;
+import org.triplehelix.wpilogmcp.log.struct.UnsignedEnumValue;
 import org.triplehelix.wpilogmcp.tools.MatchTimeline.EndReason;
 import org.triplehelix.wpilogmcp.tools.MatchTimeline.Mode;
 import org.triplehelix.wpilogmcp.tools.MatchTimeline.State;
@@ -158,6 +161,28 @@ class MatchTimelineTest {
     }
 
     @Test
+    @DisplayName("2027 logs: one match from WPILib's control word struct, or AdvantageKit's RobotMode")
+    void matches2027() {
+      for (var id : List.of("wpilib_2027", "akit_2027")) {
+        var tl = fixture(id);
+        assertEquals(1, tl.matches().size(), id);
+        var m = tl.matches().get(0);
+        assertEquals("fms_attached", m.basis(), id);
+        assertTrue(m.complete(), id);
+        assertEquals(10.0, m.auto().start(), 1e-9, id);
+        assertEquals(30.0, m.auto().end(), 1e-9, id);
+        assertEquals(33.0, m.teleop().start(), 1e-9, id);
+        assertEquals(173.0, m.teleop().end(), 1e-9, id);
+        assertEquals(State.DISABLED, tl.stateAt(1.0), id);
+        assertEquals(State.DISABLED, tl.stateAt(31.5), id);
+        assertFalse(tl.fmsAttachedAt(4.0), id);
+        assertTrue(tl.autonomousEverTrue(), id);
+      }
+      assertEquals("NT:/DriverStation/ControlWord", fixture("wpilib_2027").modeSource().get());
+      assertEquals("/DriverStation/RobotMode", fixture("akit_2027").modeSource().get());
+    }
+
+    @Test
     @DisplayName("no DriverStation entries: state unknown throughout")
     void noDs() {
       var tl = fixture("no_ds");
@@ -239,6 +264,79 @@ class MatchTimelineTest {
       assertEquals(20.0, enabled.get(1).start(), 1e-9);
       assertEquals(1, tl.matches().size(), "auto then teleop with no gap is a match run");
       assertEquals("mode_sequence", tl.matches().get(0).basis());
+    }
+
+    /** A 2027 control word as the log layer decodes it, its mode labelled as the schema names it. */
+    static Map<String, Object> word(Object mode, boolean enabled) {
+      return Map.of("robotMode", mode, "enabled", enabled, "fmsAttached", false);
+    }
+
+    static void controlWords(MockLogBuilder log, String name, Object... timesAndValues) {
+      var values = new ArrayList<TimestampedValue>();
+      for (int i = 0; i < timesAndValues.length; i += 2) {
+        values.add(new TimestampedValue((double) timesAndValues[i], timesAndValues[i + 1]));
+      }
+      log.addEntry(name, "struct:ControlWord", values);
+    }
+
+    @Test
+    @DisplayName("2027 robot modes go by the schema's label: utility and the alphas' test are test")
+    void robotModeLabels() {
+      var log = new MockLogBuilder().setPath("/t/2026_m.wpilog");
+      controlWords(log, "DS:controlWord",
+          0.0, word(new EnumValue(1, "autonomous"), true),
+          10.0, word(new EnumValue(2, "teleoperated"), true),
+          20.0, word(new EnumValue(3, "utility"), true),
+          30.0, word(new EnumValue(3, "test"), false),
+          40.0, word(new EnumValue(3, "test"), true),
+          // the number alone, or a mode this code does not know, is not guessed at
+          50.0, word(new EnumValue(1, null), true),
+          60.0, word(new EnumValue(0, "unknown"), true),
+          // exact reads (a stored session) keep the field's unsigned type
+          70.0, word(new UnsignedEnumValue(BigInteger.ONE, "autonomous"), true),
+          80.0, word(new EnumValue(2, "teleoperated"), false));
+      var tl = MatchTimeline.of(log.build());
+      assertEquals(List.of(Mode.AUTO, Mode.TELEOP, Mode.TEST, Mode.TEST, Mode.UNKNOWN, Mode.AUTO),
+          tl.enabledSegments().stream().map(MatchTimeline.Segment::mode).toList());
+      assertFalse(tl.fmsAttachedAt(5.0));
+    }
+
+    @Test
+    @DisplayName("WPILib's own control word wins over its NetworkTables copy; other names are not read")
+    void controlWordChoice() {
+      var auto = word(new EnumValue(1, "autonomous"), true);
+      for (var expected : List.of("DS:controlWord", "NT:/DriverStation/ControlWord",
+          "NT:/FMSInfo/ControlWord")) {
+        var log = new MockLogBuilder().setPath("/t/2026_c.wpilog");
+        controlWords(log, "/RealOutputs/Copied/ControlWord", 0.0, auto);
+        if (expected.startsWith("DS:")) {
+          controlWords(log, "NT:/DriverStation/ControlWord", 0.0, auto);
+        }
+        controlWords(log, expected, 0.0, auto);
+        assertEquals(expected, MatchTimeline.sourcesOf(log.build()).controlWord());
+      }
+    }
+
+    @Test
+    @DisplayName("a control word whose schema the log lost gives no state, not a disabled robot")
+    void controlWordUnreadable() {
+      var log = new MockLogBuilder().setPath("/t/2026_u.wpilog");
+      controlWords(log, "DS:controlWord", 0.0, new byte[8], 10.0, new byte[8]);
+      var tl = MatchTimeline.of(log.build());
+      assertFalse(tl.hasEnabledData());
+      assertEquals(State.UNKNOWN, tl.stateAt(5.0));
+      assertNull(tl.fmsAttachedAt(5.0));
+    }
+
+    @Test
+    @DisplayName("an Autonomous boolean decides the mode where a RobotMode is logged beside it")
+    void autonomousBeforeRobotMode() {
+      var tl = MatchTimeline.of(log("/t/2026_r.wpilog",
+          "/DriverStation/Enabled", new double[] {0, 10}, new boolean[] {true, false},
+          "/DriverStation/Autonomous", new double[] {0}, new boolean[] {false},
+          "/DriverStation/RobotMode", new double[] {0}, new String[] {"AUTONOMOUS"}));
+      assertNull(tl.sources().robotMode());
+      assertEquals(Mode.TELEOP, tl.enabledSegments().get(0).mode());
     }
 
     @Test

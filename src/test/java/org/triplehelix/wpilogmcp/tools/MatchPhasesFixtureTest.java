@@ -75,6 +75,32 @@ class MatchPhasesFixtureTest extends FixtureToolTestBase {
   }
 
   @Test
+  @DisplayName("2027 logs: the same match from either form of the state, with the entry it came from")
+  void matches2027() {
+    for (var id : List.of("wpilib_2027", "akit_2027")) {
+      var r = call("get_match_phases", id);
+      var match = r.getAsJsonArray("matches").get(0).getAsJsonObject();
+      assertEquals(10.0, match.getAsJsonObject("autonomous").get("start").getAsDouble(), 1e-9);
+      assertEquals(173.0, match.getAsJsonObject("teleop").get("end").getAsDouble(), 1e-9);
+      assertEquals(160.0, r.get("enabled_time_sec").getAsDouble(), 1e-9);
+      assertFalse(r.has("warnings"), r.toString());
+      var inputs = r.getAsJsonObject("inputs").getAsJsonObject("entries");
+      boolean wpilib = id.equals("wpilib_2027");
+      assertEquals(wpilib ? "NT:/DriverStation/ControlWord" : "/DriverStation/RobotMode",
+          inputs.get(wpilib ? "control_word" : "robot_mode").getAsString());
+
+      var auto = call("analyze_auto", id).getAsJsonArray("auto_periods");
+      assertEquals(1, auto.size(), id);
+      assertEquals(20.0, auto.get(0).getAsJsonObject().get("duration").getAsDouble(), 1e-9);
+
+      var roles = call("resolve_signals", id).getAsJsonObject("roles");
+      assertEquals(wpilib ? "NT:/DriverStation/ControlWord" : "/DriverStation/Enabled",
+          roles.getAsJsonObject("robot_enabled").get("entry").getAsString());
+      assertTrue(roles.getAsJsonObject("autonomous").get("basis").getAsString().contains("2027"));
+    }
+  }
+
+  @Test
   @DisplayName("no DriverStation data: no_match with what was searched")
   void noDriverStation() {
     var r = call("get_match_phases", "no_ds");
@@ -109,7 +135,8 @@ class MatchPhasesFixtureTest extends FixtureToolTestBase {
   @Test
   @DisplayName("the timeline and get_match_phases agree on every enable")
   void timelineAgreesWithPhases() {
-    for (var id : List.of("akit_match", "akit_practice", "wpilib_dlm", "dual_ds")) {
+    for (var id : List.of("akit_match", "akit_practice", "wpilib_dlm", "dual_ds",
+        "wpilib_2027", "akit_2027")) {
       var phases = call("get_match_phases", id);
       var enableStarts = objects(phases.getAsJsonArray("segments")).stream()
           .filter(s -> s.get("state").getAsString().equals("enabled"))

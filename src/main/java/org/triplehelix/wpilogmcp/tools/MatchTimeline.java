@@ -12,14 +12,19 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.triplehelix.wpilogmcp.game.GameData;
 import org.triplehelix.wpilogmcp.game.GameKnowledgeBase;
 import org.triplehelix.wpilogmcp.log.EntryInfo;
 import org.triplehelix.wpilogmcp.log.LogData;
 import org.triplehelix.wpilogmcp.log.TimestampedValue;
+import org.triplehelix.wpilogmcp.log.struct.EnumValue;
+import org.triplehelix.wpilogmcp.log.struct.UnsignedEnumValue;
 
 /**
  * The robot's enabled and mode timeline, derived from the log's DriverStation state entries.
@@ -33,7 +38,20 @@ import org.triplehelix.wpilogmcp.log.TimestampedValue;
  * <p>Entries are recognized by their leaf name — {@code Enabled}, {@code Autonomous},
  * {@code Test}, {@code FMSAttached} — under AdvantageKit's {@code /DriverStation/} or WPILib's
  * {@code DS:} prefix, AdvantageKit first, ties broken by entry id. When no boolean entries exist,
- * NetworkTables' {@code FMSInfo/FMSControlData} bit field is used.
+ * a control word is used: every state in one value. Its form changed with the 2027 control system
+ * (Systemcore):
+ *
+ * <ul>
+ *   <li>Until 2026, NetworkTables' {@code FMSInfo/FMSControlData}, an integer bit field.
+ *   <li>From 2027, WPILib's {@code struct:ControlWord}, logged as {@code DS:controlWord} and
+ *       {@code DriverStation/ControlWord} ({@code FMSInfo/ControlWord} in the first alphas). Its
+ *       fields are read by name through the schema the log records, and its {@code robotMode} by
+ *       the schema's label, so a change of bit positions or numbers is followed.
+ * </ul>
+ *
+ * <p>AdvantageKit for 2027 still logs {@code Enabled}, but one {@code RobotMode} string in place
+ * of {@code Autonomous} and {@code Test}. 2027 calls the test mode "utility"; it is
+ * {@link Mode#TEST} here, so a scope or a comparison means the same in logs of either year.
  *
  * @since 0.9.0
  */
@@ -43,7 +61,24 @@ public final class MatchTimeline {
   public enum State { ENABLED, DISABLED, UNKNOWN }
 
   /** Robot mode over an enabled segment. */
-  public enum Mode { AUTO, TELEOP, TEST, UNKNOWN }
+  public enum Mode {
+    AUTO, TELEOP, TEST, UNKNOWN;
+
+    /**
+     * The mode a 2027 {@code RobotMode} name stands for, in either case: WPILib's struct labels
+     * ({@code teleoperated}) or AdvantageKit's enum names ({@code TELEOPERATED}). "Utility" was
+     * "test" in the first alphas. Any other name, or none, is unknown.
+     */
+    static Mode ofRobotMode(String name) {
+      if (name == null) return UNKNOWN;
+      return switch (name.toLowerCase(Locale.ROOT)) {
+        case "autonomous" -> AUTO;
+        case "teleoperated" -> TELEOP;
+        case "utility", "test" -> TEST;
+        default -> UNKNOWN;
+      };
+    }
+  }
 
   /** Why a segment ended. */
   public enum EndReason {
@@ -98,9 +133,46 @@ public final class MatchTimeline {
   public record Match(Segment auto, Segment teleop, Double endgameStart, String basis,
       boolean complete) {}
 
-  /** Which entries the timeline was built from. */
-  public record Sources(String enabled, String autonomous, String test, String fmsAttached,
-      String controlWord, List<String> ignored) {}
+  /**
+   * Which entries the timeline was built from.
+   *
+   * @param robotMode AdvantageKit's 2027 {@code RobotMode} string, when no autonomous entry exists
+   * @param controlWord The control word, in its 2026 (integer) or 2027 (struct) form
+   */
+  public record Sources(String enabled, String autonomous, String test, String robotMode,
+      String fmsAttached, String controlWord, List<String> ignored) {
+
+    /** Every entry the timeline reads, without the roles the log lacks. */
+    List<String> entries() {
+      return Stream.of(enabled, autonomous, test, robotMode, fmsAttached, controlWord)
+          .filter(Objects::nonNull).toList();
+    }
+  }
+
+  /** One control word, in whichever form; a state the word does not give is null or unknown. */
+  private record ControlWord(Boolean enabled, Mode mode, Boolean fmsAttached) {
+    static final ControlWord UNREADABLE = new ControlWord(null, Mode.UNKNOWN, null);
+
+    static ControlWord of(Object value) {
+      if (value instanceof Number n) {
+        long w = n.longValue();
+        return new ControlWord((w & 1) != 0,
+            (w & 4) != 0 ? Mode.TEST : (w & 2) != 0 ? Mode.AUTO : Mode.TELEOP, (w & 16) != 0);
+      }
+      if (value instanceof Map<?, ?> fields) {
+        return new ControlWord(fields.get("enabled") instanceof Boolean b ? b : null,
+            Mode.ofRobotMode(label(fields.get("robotMode"))),
+            fields.get("fmsAttached") instanceof Boolean b ? b : null);
+      }
+      return UNREADABLE;
+    }
+
+    /** An enum field's label; an unsigned one keeps its own type when read for exact values. */
+    private static String label(Object field) {
+      if (field instanceof EnumValue e) return e.label();
+      return field instanceof UnsignedEnumValue e ? e.label() : null;
+    }
+  }
 
   private static final double MODE_SETTLE_SEC = 0.25;
   private static final double AUTO_MIN_FRACTION = 0.5;
@@ -115,6 +187,7 @@ public final class MatchTimeline {
   private final List<TimestampedValue> enabledValues;
   private final List<TimestampedValue> autoValues;
   private final List<TimestampedValue> testValues;
+  private final List<TimestampedValue> modeValues;
   private final List<TimestampedValue> fmsValues;
   private final List<TimestampedValue> controlValues;
   private final boolean stateFromControl;
@@ -128,10 +201,13 @@ public final class MatchTimeline {
     this.enabledValues = values(log, sources.enabled());
     this.autoValues = values(log, sources.autonomous());
     this.testValues = values(log, sources.test());
+    this.modeValues = values(log, sources.robotMode());
     this.fmsValues = values(log, sources.fmsAttached());
     this.controlValues = values(log, sources.controlWord());
-    // The control word decides enabled state and mode only when no boolean entry does
-    this.stateFromControl = enabledValues.isEmpty() && !controlValues.isEmpty();
+    // The control word decides enabled state and mode only when no boolean entry does, and only
+    // when it can be read: a struct whose schema the log lost says nothing
+    this.stateFromControl = enabledValues.isEmpty()
+        && controlValues.stream().anyMatch(tv -> ControlWord.of(tv.value()).enabled() != null);
     this.season = seasonOf(log);
     GameData g = null;
     try {
@@ -149,6 +225,8 @@ public final class MatchTimeline {
     var enabled = findBoolean(log, "enabled");
     var auto = findBoolean(log, "autonomous");
     var test = findBoolean(log, "test");
+    // One mode entry decides: RobotMode only where Autonomous is not logged
+    var mode = auto.isPresent() ? Optional.<String>empty() : findRobotMode(log);
     var fms = findBoolean(log, "fmsattached");
     String control = findControlWord(log).orElse(null);
     var ignored = new ArrayList<String>();
@@ -157,7 +235,7 @@ public final class MatchTimeline {
       if (all.size() > 1) all.subList(1, all.size()).forEach(e -> ignored.add(e.name()));
     }
     return new Sources(enabled.orElse(null), auto.orElse(null), test.orElse(null),
-        fms.orElse(null), control, List.copyOf(ignored));
+        mode.orElse(null), fms.orElse(null), control, List.copyOf(ignored));
   }
 
   /** Builds the timeline for a log. */
@@ -178,20 +256,36 @@ public final class MatchTimeline {
 
   /** Whether the log has an autonomous-mode entry at all. */
   public boolean hasAutonomousData() {
-    return !autoValues.isEmpty() || stateFromControl;
+    return !modeHistory().isEmpty();
   }
 
-  /** Whether the autonomous flag was ever true. */
+  /** The entry the mode of enabled segments comes from, or empty when nothing records it. */
+  public Optional<String> modeSource() {
+    if (stateFromControl) return Optional.of(sources.controlWord());
+    return Optional.ofNullable(sources.autonomous() != null ? sources.autonomous()
+        : sources.robotMode());
+  }
+
+  private List<TimestampedValue> modeHistory() {
+    if (stateFromControl) return controlValues;
+    return sources.autonomous() != null ? autoValues : modeValues;
+  }
+
+  /** Whether autonomous mode was ever recorded, enabled or not. */
   public boolean autonomousEverTrue() {
-    if (stateFromControl) {
-      return controlValues.stream().anyMatch(tv -> (bits(tv) & 2) != 0);
-    }
-    return autoValues.stream().anyMatch(tv -> Boolean.TRUE.equals(tv.value()));
+    return modeHistory().stream().anyMatch(tv -> modeOf(tv.value()) == Mode.AUTO);
   }
 
-  /** Number of samples of the autonomous entry. */
+  /** Number of samples of the entry the mode comes from ({@link #modeSource}). */
   public int autonomousSampleCount() {
-    return autoValues.size();
+    return modeHistory().size();
+  }
+
+  /** The mode one sample of {@link #modeHistory} gives, whichever entry that is. */
+  private static Mode modeOf(Object value) {
+    if (value instanceof Boolean autonomous) return autonomous ? Mode.AUTO : Mode.TELEOP;
+    if (value instanceof String name) return Mode.ofRobotMode(name);
+    return ControlWord.of(value).mode();
   }
 
   public List<Segment> segments() {
@@ -223,18 +317,10 @@ public final class MatchTimeline {
 
   /** The robot's mode at {@code t} (meaningful while enabled). */
   public Mode modeAt(double t) {
-    if (stateFromControl) {
-      var word = ToolUtils.getValueAtTimeZoh(controlValues, t);
-      if (!(word instanceof Number n)) return Mode.UNKNOWN;
-      long w = n.longValue();
-      if ((w & 4) != 0) return Mode.TEST;
-      return (w & 2) != 0 ? Mode.AUTO : Mode.TELEOP;
+    if (!stateFromControl && Boolean.TRUE.equals(ToolUtils.getValueAtTimeZoh(testValues, t))) {
+      return Mode.TEST;
     }
-    if (Boolean.TRUE.equals(ToolUtils.getValueAtTimeZoh(testValues, t))) return Mode.TEST;
-    if (autoValues.isEmpty()) return Mode.UNKNOWN;
-    var auto = ToolUtils.getValueAtTimeZoh(autoValues, t);
-    if (auto == null) return Mode.UNKNOWN;
-    return Boolean.TRUE.equals(auto) ? Mode.AUTO : Mode.TELEOP;
+    return modeOf(ToolUtils.getValueAtTimeZoh(modeHistory(), t));
   }
 
   /** Whether FMS was attached at {@code t}, or null when the log does not say. */
@@ -243,11 +329,7 @@ public final class MatchTimeline {
       var v = ToolUtils.getValueAtTimeZoh(fmsValues, t);
       return v instanceof Boolean b ? b : null;
     }
-    if (!controlValues.isEmpty()) {
-      var word = ToolUtils.getValueAtTimeZoh(controlValues, t);
-      return word instanceof Number n ? (n.longValue() & 16) != 0 : null;
-    }
-    return null;
+    return ControlWord.of(ToolUtils.getValueAtTimeZoh(controlValues, t)).fmsAttached();
   }
 
   private Boolean enabledAt(double t) {
@@ -255,11 +337,7 @@ public final class MatchTimeline {
       var v = ToolUtils.getValueAtTimeZoh(enabledValues, t);
       return v instanceof Boolean b ? b : null;
     }
-    if (stateFromControl) {
-      var word = ToolUtils.getValueAtTimeZoh(controlValues, t);
-      return word instanceof Number n ? (n.longValue() & 1) != 0 : null;
-    }
-    return null;
+    return ControlWord.of(ToolUtils.getValueAtTimeZoh(controlValues, t)).enabled();
   }
 
   // ==================== construction ====================
@@ -279,11 +357,36 @@ public final class MatchTimeline {
     return candidates(log, leaf).stream().map(EntryInfo::name).findFirst();
   }
 
+  /** AdvantageKit's 2027 mode entry: the string {@code /DriverStation/RobotMode}. */
+  private static Optional<String> findRobotMode(LogData log) {
+    return log.entries().values().stream()
+        .filter(e -> "string".equals(e.type()))
+        .filter(e -> e.name().toLowerCase(Locale.ROOT).endsWith("/driverstation/robotmode"))
+        .min(Comparator.comparingInt(EntryInfo::id))
+        .map(EntryInfo::name);
+  }
+
+  static final String CONTROL_WORD_TYPE = "struct:ControlWord";
+
+  /**
+   * The control word's convention rank, or -1: 0 for WPILib's own log entry, 1 for its
+   * NetworkTables copy (both 2027), 2 for the integer until 2026.
+   */
+  private static int controlWordRank(EntryInfo e) {
+    var name = e.name().toLowerCase(Locale.ROOT);
+    if (CONTROL_WORD_TYPE.equals(e.type())) {
+      if (name.equals("ds:controlword")) return 0;
+      return name.endsWith("driverstation/controlword") || name.endsWith("fmsinfo/controlword")
+          ? 1 : -1;
+    }
+    return "int64".equals(e.type()) && name.endsWith("fmsinfo/fmscontroldata") ? 2 : -1;
+  }
+
   static Optional<String> findControlWord(LogData log) {
     return log.entries().values().stream()
-        .filter(e -> "int64".equals(e.type()))
-        .filter(e -> e.name().toLowerCase(Locale.ROOT).endsWith("fmsinfo/fmscontroldata"))
-        .min(Comparator.comparingInt(EntryInfo::id))
+        .filter(e -> controlWordRank(e) >= 0)
+        .min(Comparator.comparingInt(MatchTimeline::controlWordRank)
+            .thenComparingInt(EntryInfo::id))
         .map(EntryInfo::name);
   }
 
@@ -299,15 +402,11 @@ public final class MatchTimeline {
     return v == null ? List.of() : v;
   }
 
-  private static long bits(TimestampedValue tv) {
-    return tv.value() instanceof Number n ? n.longValue() : 0;
-  }
-
   private List<Segment> buildSegments(double logStart, double logEnd) {
     var result = new ArrayList<Segment>();
     if (logEnd < logStart) return result;
     var boundaries = new TreeSet<Double>();
-    for (var list : List.of(enabledValues, autoValues, testValues,
+    for (var list : List.of(enabledValues, autoValues, testValues, modeValues,
         stateFromControl ? controlValues : List.<TimestampedValue>of())) {
       for (var tv : list) {
         if (tv.timestamp() > logStart && tv.timestamp() < logEnd) boundaries.add(tv.timestamp());
@@ -420,8 +519,7 @@ public final class MatchTimeline {
   public List<Event> events(Double start, Double end) {
     var out = new ArrayList<Event>();
     String stateSource = sources.enabled() != null ? sources.enabled() : sources.controlWord();
-    String modeSource = sources.autonomous() != null ? sources.autonomous()
-        : stateFromControl ? sources.controlWord() : null;
+    String modeSource = modeSource().orElse(null);
     State prevState = State.UNKNOWN;
     Mode prevMode = Mode.UNKNOWN;
     boolean first = true;

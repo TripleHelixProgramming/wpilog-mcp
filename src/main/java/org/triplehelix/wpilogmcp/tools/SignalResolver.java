@@ -431,15 +431,15 @@ public final class SignalResolver {
 
   // ==================== DriverStation ====================
 
-  /** DriverStation roles: AdvantageKit /DriverStation/..., WPILib DS:..., or FMSControlData. */
+  /** DriverStation roles: AdvantageKit /DriverStation/..., WPILib DS:..., or a control word. */
   private static Resolution driverStation(LogData log, Role role) {
     return driverStation(log, role, MatchTimeline.sourcesOf(log));
   }
   private static Resolution driverStation(LogData log, Role role, MatchTimeline.Sources sources) {
     var entry = switch (role) {
       case ROBOT_ENABLED -> sources.enabled();
-      case AUTONOMOUS -> sources.autonomous();
-      case TEST_MODE -> sources.test();
+      case AUTONOMOUS -> sources.autonomous() != null ? sources.autonomous() : sources.robotMode();
+      case TEST_MODE -> sources.test() != null ? sources.test() : sources.robotMode();
       default -> sources.fmsAttached();
     };
     var word = switch (role) {
@@ -454,8 +454,16 @@ public final class SignalResolver {
     candidates.addAll(sources.ignored());
     String basis;
     if (entry != null) {
-      basis = "DriverStation " + word + " entry (AdvantageKit /DriverStation/..., or WPILib "
-          + "DS:...)";
+      basis = entry.equals(sources.robotMode())
+          ? "AdvantageKit's 2027 RobotMode (AUTONOMOUS, TELEOPERATED, or UTILITY, the former test "
+              + "mode)"
+          : "DriverStation " + word + " entry (AdvantageKit /DriverStation/..., or WPILib "
+              + "DS:...)";
+    } else if (sources.controlWord() != null
+        && log.entries().get(sources.controlWord()).type().equals(MatchTimeline.CONTROL_WORD_TYPE)) {
+      entry = sources.controlWord();
+      basis = "WPILib's 2027 control word (struct:ControlWord fields enabled, robotMode, "
+          + "fmsAttached; robotMode utility is the former test mode)";
     } else if (sources.controlWord() != null) {
       entry = sources.controlWord();
       basis = "NetworkTables FMSControlData control word (bit 0 enabled, bit 1 autonomous, "

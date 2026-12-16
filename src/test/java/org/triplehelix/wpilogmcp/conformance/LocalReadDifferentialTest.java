@@ -102,7 +102,7 @@ class LocalReadDifferentialTest {
         }
       }
     }
-    assertEquals(24, fixtures.size(), "Review the corpus when a fixture is added; none may silently disappear");
+    assertEquals(26, fixtures.size(), "Review the corpus when a fixture is added; none may silently disappear");
     assertTrue(problems >= 4, "The custom struct fixture must include short and schema-less records");
     System.out.printf("[local-read-differential] fixtures=%d entries=%d samples=%d decode_problems=%d%n",
         fixtures.size(), entries, samples, problems);
@@ -288,7 +288,14 @@ class LocalReadDifferentialTest {
         else if (field.getType() == StructFieldType.kBool) assertEquals(expected.getBoolField(field, i), element, where);
         else if (field.getType() == StructFieldType.kFloat) assertEquals(expected.getFloatField(field, i), element, where);
         else if (field.getType() == StructFieldType.kDouble) assertEquals(expected.getDoubleField(field, i), element, where);
-        else if (field.hasEnum()) {
+        else if (field.getType() == StructFieldType.kUint64) {
+          // Exact reads keep the whole unsigned range, with or without names for the values
+          long bits = expected.getIntField(field, i);
+          var number = new java.math.BigInteger(Long.toUnsignedString(bits));
+          assertEquals(!field.hasEnum() ? number : new org.triplehelix.wpilogmcp.log.struct.UnsignedEnumValue(number,
+              field.getEnumValues().entrySet().stream().filter(e -> e.getValue() == bits)
+                  .map(Map.Entry::getKey).findFirst().orElse(null)), element, where);
+        } else if (field.hasEnum()) {
           long number = expected.getIntField(field, i);
           var enumeration = assertInstanceOf(EnumValue.class, element, where);
           assertEquals(number, enumeration.value(), where);
@@ -313,6 +320,13 @@ class LocalReadDifferentialTest {
       var other = assertInstanceOf(Map.class, actual, where);
       assertEquals(map.keySet(), other.keySet(), where);
       map.forEach((key, item) -> sameValue(item, other.get(key), where));
+    } else if (actual instanceof java.math.BigInteger exact) {
+      // A uint64 field: the tools' values hold its bits as a Long, an exact read the unsigned number
+      assertEquals(Long.toUnsignedString(assertInstanceOf(Long.class, expected, where)), exact.toString(), where);
+    } else if (actual instanceof org.triplehelix.wpilogmcp.log.struct.UnsignedEnumValue exact) {
+      var named = assertInstanceOf(EnumValue.class, expected, where);
+      assertEquals(Long.toUnsignedString(named.value()), exact.value().toString(), where);
+      assertEquals(named.label(), exact.label(), where);
     } else assertEquals(expected, actual, where);
   }
 }

@@ -77,7 +77,8 @@ public final class RobotAnalysisTools {
             .lookedFor(List.of(
                 "boolean entries named Enabled / Autonomous / Test / FMSAttached under "
                     + "/DriverStation/ (AdvantageKit) or DS: (WPILib DataLogManager)",
-                "int64 entry FMSInfo/FMSControlData (NetworkTables control word)"))
+                "struct:ControlWord entry DS:controlWord or DriverStation/ControlWord (2027)",
+                "int64 entry FMSInfo/FMSControlData (NetworkTables control word until 2026)"))
             .hint("Search for the team's own enable flag with search_entries (pattern "
                 + "'enabled') and pass its segments as start_time/end_time to other tools.")
             .addProperty("source", "none")
@@ -93,6 +94,7 @@ public final class RobotAnalysisTools {
           .addInput("enabled", sources.enabled())
           .addInput("autonomous", sources.autonomous())
           .addInput("test", sources.test())
+          .addInput("robot_mode", sources.robotMode())
           .addInput("fms_attached", sources.fmsAttached())
           .addInput("control_word", sources.controlWord());
       var season = new JsonObject();
@@ -111,13 +113,14 @@ public final class RobotAnalysisTools {
         notes.add("Also found " + String.join(", ", sources.ignored())
             + "; used the AdvantageKit /DriverStation/ entries (then lowest entry id).");
       }
-      if (sources.autonomous() == null && sources.controlWord() == null) {
+      if (timeline.modeSource().isEmpty()) {
         notes.add("No Autonomous entry: the mode of enabled segments is unknown.");
       } else if (timeline.hasAutonomousData() && !timeline.autonomousEverTrue()) {
-        notes.add("Autonomous was never true: " + sources.autonomous() + " has "
-            + timeline.autonomousSampleCount() + " sample(s), all false. DriverStation values "
+        notes.add("Autonomous was never true: " + timeline.modeSource().orElseThrow() + " has "
+            + timeline.autonomousSampleCount() + " sample(s), " + (sources.autonomous() != null
+                ? "all false" : "none in autonomous") + ". DriverStation values "
             + "are logged on change and hold until the next sample, so every enabled segment "
-            + "is teleop.");
+            + "is teleop" + (sources.autonomous() != null ? "." : " or test."));
       }
 
       var matches = timeline.matches();
@@ -168,7 +171,7 @@ public final class RobotAnalysisTools {
         builder.addWarning("The robot was never enabled in this log (pit or bench session); "
             + "there are no enabled segments or match phases.");
       } else if (matches.isEmpty()) {
-        if (sources.autonomous() == null && sources.controlWord() == null) {
+        if (timeline.modeSource().isEmpty()) {
           builder.addWarning("Robot enable/disable detected but autonomous/teleop mode "
               + "transitions not found. Cannot distinguish match phases; use segments.");
         }

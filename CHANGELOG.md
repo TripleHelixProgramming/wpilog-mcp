@@ -471,6 +471,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Logs from 2027 robots (Systemcore) have a robot state again. WPILib 2027 replaced the `Enabled`,
+  `Autonomous` and `Test` booleans and the integer `FMSControlData` with one `struct:ControlWord`
+  (`DS:controlWord`, `NT:/DriverStation/ControlWord`), and AdvantageKit replaced `Autonomous` and
+  `Test` with a `RobotMode` string; both are now read. Before, `get_match_phases` answered
+  `no_match` on every WPILib 2027 log, the `enabled`, `auto` and `teleop` scopes were refused, and
+  AdvantageKit logs had enabled segments of unknown mode. `inputs.entries` names the AdvantageKit
+  entry as `robot_mode`.
+
 - A read of a store's catalog that meets a folder the store renamed or removed meanwhile, as it
   renames a session's folder once the session's match is known, reads the store again, up to
   three times, and then names the folder still moving rather than passing it by. Before,

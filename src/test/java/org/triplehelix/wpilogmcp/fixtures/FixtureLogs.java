@@ -7,11 +7,13 @@ package org.triplehelix.wpilogmcp.fixtures;
 import static org.triplehelix.wpilogmcp.fixtures.FixtureWriter.AKIT_METADATA;
 
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.CHASSIS_SPEEDS;
+import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.CONTROL_WORD;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.POSE2D;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.POSE3D;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.ROTATION2D;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.SWERVE_MODULE_STATE;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.chassisSpeeds;
+import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.controlWord;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.pose2d;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.pose3d;
 import static org.triplehelix.wpilogmcp.fixtures.WpiStructs.rotation2d;
@@ -29,6 +31,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.triplehelix.wpilogmcp.fixtures.WpiStructs.RobotMode;
 
 /**
  * The fixture corpus: small, real {@code .wpilog} files, one per logging convention a tool must
@@ -112,6 +115,8 @@ public final class FixtureLogs {
     all.add(akitPractice(dir));
     all.add(wpilibDataLogManager(dir));
     all.add(dlmRetained(dir));
+    all.add(wpilib2027(dir));
+    all.add(akit2027(dir));
     all.add(swervePerModule(dir));
     all.add(swerveArray(dir));
     all.add(visionLimelight(dir));
@@ -520,6 +525,75 @@ public final class FixtureLogs {
   }
 
   /** Per-module swerve entries, one SwerveModuleState per module (the older convention). */
+  /** The enabled segments of both 2027 fixtures: a 20 s auto, 3 s, and a 140 s teleop. */
+  static final List<Segment> SEGMENTS_2027 =
+      List.of(new Segment(10.0, 30.0, true), new Segment(33.0, 173.0, false));
+
+  /**
+   * A 2027 (Systemcore) WPILib DataLogManager log: the Driver Station's state is one packed
+   * struct in the NetworkTables table {@code DriverStation}, and there are no booleans for it.
+   */
+  static Fixture wpilib2027(Path dir) throws IOException {
+    var path = dir.resolve("2026-wpilib_2027.wpilog");
+    double start = 1.0;
+    double end = 180.0;
+    try (var w = new FixtureWriter(path, "")) {
+      var word = "NT:/DriverStation/ControlWord";
+      w.struct(word, CONTROL_WORD, start, controlWord(RobotMode.UNKNOWN, false, false))
+          .struct(word, CONTROL_WORD, 5.0, controlWord(RobotMode.AUTONOMOUS, false, true))
+          .struct(word, CONTROL_WORD, 10.0, controlWord(RobotMode.AUTONOMOUS, true, true))
+          .struct(word, CONTROL_WORD, 30.0, controlWord(RobotMode.AUTONOMOUS, false, true))
+          .struct(word, CONTROL_WORD, 31.0, controlWord(RobotMode.TELEOPERATED, false, true))
+          .struct(word, CONTROL_WORD, 33.0, controlWord(RobotMode.TELEOPERATED, true, true))
+          .struct(word, CONTROL_WORD, 173.0, controlWord(RobotMode.TELEOPERATED, false, true))
+          .str("NT:/DriverStation/EventName", 5.0, "TEST")
+          .i64("NT:/DriverStation/MatchType", 5.0, 2)
+          .i64("NT:/DriverStation/MatchNumber", 5.0, 12)
+          .bool("NT:/DriverStation/IsRedAlliance", 5.0, true)
+          .i64("systemTime", start, epochMicros("2026-10-31T18:00:00Z", start));
+      int n = loops(start, end);
+      for (int i = 0; i < n; i += 5) {
+        double t = loopTime(start, i);
+        w.dbl("NT:/Telemetry/BatteryVoltage", t, enabledAt(SEGMENTS_2027, t) ? 12.0 : 12.6);
+      }
+    }
+    return new Fixture("wpilib_2027", path,
+        "WPILib 2027 DataLogManager log: struct:ControlWord through NetworkTables", List.of("E1"));
+  }
+
+  /**
+   * AdvantageKit for 2027: {@code Enabled} and {@code FMSAttached} as before, and one
+   * {@code RobotMode} string in place of {@code Autonomous} and {@code Test}. The same match as
+   * {@link #wpilib2027}.
+   */
+  static Fixture akit2027(Path dir) throws IOException {
+    var path = dir.resolve("2026-akit_2027.wpilog");
+    double start = 1.0;
+    double end = 180.0;
+    try (var w = new FixtureWriter(path, AKIT_METADATA)) {
+      w.bool("/DriverStation/Enabled", start, false)
+          .str("/DriverStation/RobotMode", start, "UNKNOWN")
+          .bool("/DriverStation/EmergencyStop", start, false)
+          .bool("/DriverStation/FMSAttached", start, false)
+          .bool("/DriverStation/DSAttached", start, true)
+          .bool("/DriverStation/FMSAttached", 5.0, true)
+          .str("/DriverStation/RobotMode", 5.0, "AUTONOMOUS")
+          .str("/DriverStation/RobotMode", 31.0, "TELEOPERATED");
+      for (var s : SEGMENTS_2027) {
+        w.bool("/DriverStation/Enabled", s.start(), true)
+            .bool("/DriverStation/Enabled", s.end(), false);
+      }
+      int n = loops(start, end);
+      for (int i = 0; i < n; i += 5) {
+        double t = loopTime(start, i);
+        w.dbl("/SystemStats/BatteryVoltage", t, enabledAt(SEGMENTS_2027, t) ? 12.0 : 12.6);
+      }
+    }
+    return new Fixture("akit_2027", path,
+        "AdvantageKit 2027: Enabled, and RobotMode in place of Autonomous and Test",
+        List.of("E1"));
+  }
+
   static Fixture swervePerModule(Path dir) throws IOException {
     var path = dir.resolve("2026-swerve_per_module.wpilog");
     double start = 1.0;

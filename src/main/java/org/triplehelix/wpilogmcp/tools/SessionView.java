@@ -50,9 +50,7 @@ final class SessionView implements LogData {
     this.min = min;
     this.max = max;
     this.budget = budget;
-    var sources = MatchTimeline.sourcesOf(this);
-    timeline = Stream.of(sources.enabled(), sources.autonomous(), sources.test(), sources.fmsAttached(),
-        sources.controlWord()).filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+    timeline = Set.copyOf(MatchTimeline.sourcesOf(this).entries());
   }
 
   @Override public String path() { return snapshot.path().toString(); }
