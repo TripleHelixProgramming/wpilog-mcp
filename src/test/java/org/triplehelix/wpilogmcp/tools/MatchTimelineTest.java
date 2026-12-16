@@ -286,6 +286,31 @@ class MatchTimelineTest {
     }
 
     @Test
+    @DisplayName("on a field, an autonomous that ended early still belongs to the teleop that follows")
+    void earlyEndOfAuto() {
+      // 2026 timing: 20 s of autonomous and a 3 s pause, so teleop starts 23 s after the auto did
+      double[] times = {0, 10, 17, 33, 173};
+      var fms = MatchTimeline.of(log("/t/2026_f.wpilog",
+          "NT:/FMSInfo/FMSControlData", times, new long[] {50, 51, 50, 49, 48}));
+      assertEquals(1, fms.matches().size());
+      var m = fms.matches().get(0);
+      assertEquals(10.0, m.auto().start(), 1e-9);
+      assertEquals(17.0, m.auto().end(), 1e-9);
+      assertEquals(33.0, m.teleop().start(), 1e-9);
+      assertTrue(m.complete());
+      // Off the field nothing keeps that schedule: a 7 s auto test, then driving, is no match
+      var practice = MatchTimeline.of(log("/t/2026_p.wpilog",
+          "NT:/FMSInfo/FMSControlData", times, new long[] {34, 35, 34, 33, 32}));
+      assertTrue(practice.matches().isEmpty());
+      // and an autonomous well before the schedule is not this match's
+      var earlier = MatchTimeline.of(log("/t/2026_g.wpilog",
+          "NT:/FMSInfo/FMSControlData", new double[] {0, 10, 17, 60, 200},
+          new long[] {50, 51, 50, 49, 48}));
+      assertEquals(1, earlier.matches().size());
+      assertNull(earlier.matches().get(0).auto());
+    }
+
+    @Test
     @DisplayName("2027 robot modes go by the schema's label: utility and the alphas' test are test")
     void robotModeLabels() {
       var log = new MockLogBuilder().setPath("/t/2026_m.wpilog");

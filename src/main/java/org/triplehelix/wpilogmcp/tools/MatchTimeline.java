@@ -586,15 +586,18 @@ public final class MatchTimeline {
     for (int i = 0; i < enabled.size(); i++) {
       var a = enabled.get(i);
       if (a.mode() != Mode.AUTO) continue;
+      boolean fms = Boolean.TRUE.equals(fmsAttachedAt(a.start()));
       Segment teleop = null;
       if (i + 1 < enabled.size()) {
         var t = enabled.get(i + 1);
-        if (t.mode() == Mode.TELEOP && t.start() - a.end() <= delaySec() + GAP_TOLERANCE_SEC) {
-          teleop = t;
-        }
+        // The field starts teleop on its schedule, however early the robot stopped being enabled
+        // in autonomous, so there the schedule counts from the autonomous start too
+        boolean follows = t.start() - a.end() <= delaySec() + GAP_TOLERANCE_SEC
+            || fms && Boolean.TRUE.equals(fmsAttachedAt(t.start()))
+                && t.start() - a.start() <= autoSec() + delaySec() + GAP_TOLERANCE_SEC;
+        if (t.mode() == Mode.TELEOP && follows) teleop = t;
       }
       if (teleop == null) continue;
-      boolean fms = Boolean.TRUE.equals(fmsAttachedAt(a.start()));
       // Without FMS, an autonomous segment of roughly the season's length followed at once by
       // teleop is a match run (DS practice mode, or a scrimmage); a short test of an auto
       // routine is not.

@@ -471,6 +471,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A match keeps an autonomous in which the robot was disabled early. With FMS attached, teleop is
+  matched by the field's schedule, counted from the start of autonomous, as well as from its end.
+  Before, a robot disabled more than 5 s before autonomous was over got a match with no
+  `autonomous`.
+
 - AdvantageKit's 2027 clock (`/SystemStats/EpochTime`) and brownout flag
   (`/SystemStats/Faults/Brownout`) are read. Before, such a log's season was guessed from its build
   date or file name, and its brownouts were not reported. On a 2027 log that records no brownout
