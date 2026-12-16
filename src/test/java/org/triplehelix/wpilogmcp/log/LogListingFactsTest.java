@@ -106,6 +106,16 @@ class LogListingFactsTest {
     }
 
     @Test
+    @DisplayName("WPILIB_<date>_<time>...: the prefix from 2027 is read the same way")
+    void prefixFrom2027() throws IOException {
+      var q = named("WPILIB_20270102_030405_XXYY_Q7.wpilog");
+      assertEquals(utc(2027, 1, 2, 3, 4, 5), q.logCreationTime());
+      assertFacts(q, "XXYY", "Qualification", 7);
+      assertFacts(named("WPILIB_20270102_030405.wpilog"), null, null, null);
+      assertNull(named("WPILIB_TBD_0123456789abcdef.wpilog").logCreationTime());
+    }
+
+    @Test
     @DisplayName("FRC_TBD_<id>: the clock was not set, so no time and nothing else")
     void clockNotSet() throws IOException {
       var info = named("FRC_TBD_0123456789abcdef.wpilog");

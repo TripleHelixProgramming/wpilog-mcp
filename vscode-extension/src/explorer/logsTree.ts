@@ -106,10 +106,10 @@ export function dateOf(log: ListedLog): string {
 
 /**
  * The date in a file name, in the two forms the logging frameworks write: WPILib's
- * `FRC_20260321_162956...` and AdvantageKit's `<prefix>_26-03-21_16-29-56...`.
+ * `FRC_20260321_162956...` (`WPILIB_` from 2027) and AdvantageKit's `<prefix>_26-03-21_16-29-56...`.
  */
 export function dateInFilename(filename: string): string | undefined {
-  const wpilib = /^FRC_(\d{4})(\d{2})(\d{2})_\d{6}/.exec(filename);
+  const wpilib = /^(?:FRC|WPILIB)_(\d{4})(\d{2})(\d{2})_\d{6}/.exec(filename);
   if (wpilib) return `${wpilib[1]}-${wpilib[2]}-${wpilib[3]}`;
   const akit = /_(\d{2})-(\d{2})-(\d{2})_\d{2}-\d{2}-\d{2}/.exec(filename);
   if (akit) return `20${akit[1]}-${akit[2]}-${akit[3]}`;

@@ -17,6 +17,7 @@ import org.triplehelix.wpilogmcp.log.LogDirectory.MatchType;
  *   <li>WPILib's DataLogManager: {@code FRC_20260102_030405.wpilog} once the clock is set,
  *       {@code FRC_20260102_030405_XXYY_Q7.wpilog} once the field has given a match (P, Q, or E
  *       and the match number), {@code FRC_TBD_<id>.wpilog} before either. The time is UTC.
+ *       From 2027 the prefix is {@code WPILIB_}.
  *   <li>AdvantageKit: {@code akit_26-01-02_03-04-05[_event][_q7].wpilog}, with p, q, or e and
  *       the match number. A replay of a log is written beside it with {@code _sim} added.
  * </ul>
@@ -38,7 +39,7 @@ record LogFileName(LocalDateTime time, String event, MatchType matchType, Intege
     boolean simulation) {
 
   private static final Pattern DATALOGMANAGER = Pattern.compile(
-      "^FRC_\\d{8}_\\d{6}_([A-Za-z0-9]*)_([PQE])(\\d{1,9})\\.wpilog$", Pattern.CASE_INSENSITIVE);
+      "^(?:FRC|WPILIB)_\\d{8}_\\d{6}_([A-Za-z0-9]*)_([PQE])(\\d{1,9})\\.wpilog$", Pattern.CASE_INSENSITIVE);
 
   /** Group 1: the parts after the time, each with its leading underscore. */
   private static final Pattern ADVANTAGEKIT = Pattern.compile(

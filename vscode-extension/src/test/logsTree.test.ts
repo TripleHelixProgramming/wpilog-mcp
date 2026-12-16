@@ -64,6 +64,7 @@ function labels(nodes: LogNode[]): unknown {
 test("the date is the file name's, in both frameworks' forms, else the modification time's, else undated", () => {
   assert.equal(dateInFilename("akit_24-03-16_15-20-00_vadc_q42.wpilog"), "2024-03-16");
   assert.equal(dateInFilename("FRC_20260321_162956_VACHE_Q10.wpilog"), "2026-03-21");
+  assert.equal(dateInFilename("WPILIB_20270321_162956_VACHE_Q10.wpilog"), "2027-03-21");
   assert.equal(dateInFilename("frc_25-03-15_10-30-00_vadc_qm42_sim.wpilog"), "2025-03-15");
   assert.equal(dateInFilename("copy of a log.wpilog"), undefined);
   assert.equal(dateOf(renamed), "2024-02-29", "UTC, as the roboRIO names files");

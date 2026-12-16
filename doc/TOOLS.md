@@ -449,7 +449,7 @@ uses the same root and child-link rules.
 **Event, match, and team:** read from the entries that carry them by convention, among the log's first records, and otherwise from the file name.
 
 - Entries: a string `DriverStation/EventName` or `FMSInfo/EventName`; integer `MatchType` (1 practice, 2 qualification, 3 elimination) and `MatchNumber` in the same tables; an integer `SystemStats/TeamNumber`. These are AdvantageKit's tables and the NetworkTables table WPILib's DataLogManager records (`NT:/FMSInfo/...`). An entry of a team's own with a similar name (a `GameState/MatchType` string, a scoreboard table) is not read. A match number counts only while a match type is set: with no match, the Driver Station's number can hold anything.
-- File names, in the two forms the logging frameworks write. WPILib's DataLogManager: `FRC_<yyyyMMdd>_<HHmmss>.wpilog`, and `FRC_<yyyyMMdd>_<HHmmss>_<EVENT>_<P|Q|E><number>.wpilog` once the field has given a match. AdvantageKit: `<prefix>_<yy-MM-dd>_<HH-mm-ss>[_<event>][_<type><number>][_sim].wpilog`.
+- File names, in the two forms the logging frameworks write. WPILib's DataLogManager: `FRC_<yyyyMMdd>_<HHmmss>.wpilog`, and `FRC_<yyyyMMdd>_<HHmmss>_<EVENT>_<P|Q|E><number>.wpilog` once the field has given a match; from 2027 the prefix is `WPILIB_` instead of `FRC_`. AdvantageKit: `<prefix>_<yy-MM-dd>_<HH-mm-ss>[_<event>][_<type><number>][_sim].wpilog`.
 
 The robot program starts logging before the Driver Station connects, so the first records usually hold no event or match, and the name the framework gave the file later is what carries them. The match type and number are taken together, from the records or from the name.
 

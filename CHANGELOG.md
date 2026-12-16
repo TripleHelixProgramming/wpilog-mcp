@@ -471,6 +471,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `WPILIB_<date>_<time>[_<event>_<match>].wpilog`, DataLogManager's file names from 2027, give the
+  listing and the extension's log tree their time, event and match, as `FRC_` names do. Before,
+  such a log was listed by its file name with no match.
+
 - Swerve states and chassis speeds in 2027 logs are recognized. WPILib 2027 renamed
   `SwerveModuleState` to `SwerveModuleVelocity` (its `speed` field to `velocity`) and
   `ChassisSpeeds` to `ChassisVelocities`; `analyze_swerve`, `pose_corrections` and
