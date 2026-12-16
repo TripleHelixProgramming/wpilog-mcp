@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **wpilog-mcp is in maintenance mode.** It is being rebuilt as one part of **Binnacle**, a log system for FRC teams. Binnacle records NetworkTables in the pit, keeps a team's logs organized by robot and session, has a log viewer in VS Code that works with or without an AI agent, and includes improved versions of the analysis tools wpilog-mcp provides today. This page will link to Binnacle when it's released.
+>
+> Until then, the current release keeps working for 2026 logs, but it doesn't read WPILib 2027 (Systemcore) logs. New work goes into Binnacle, so pull requests here won't be merged. Bug reports are still welcome as issues.
+
 <table>
 <tr>
 <td width="220" valign="top" align="center">
